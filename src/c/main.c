@@ -66,6 +66,8 @@ static TrainData pinned;
 static TrainData detail;
 static DepartureRow departure_rows[MAX_DEPARTURES];
 static int departure_count;
+static bool departures_loading;
+static bool departures_pending;
 static int selected_departure;
 static int list_tracker;
 static ChoiceRow choice_rows[MAX_CHOICES];
@@ -363,7 +365,6 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
         copy_text(route.from_name, sizeof(route.from_name), to_name);
         copy_text(route.to_name, sizeof(route.to_name), from_name);
         save_route();
-        save_message_ex("journey_selected", route.from, route.to, NULL, -1, NULL, -1);
         show_departures_window();
       } else {
         text_layer_set_text(main_title, "Set both stations first");
@@ -444,7 +445,8 @@ static void departures_draw_row(GContext *ctx, const Layer *cell, MenuIndex *ind
   (void)context;
   if (departure_count == 0) {
     draw_menu_row(ctx, cell, list_tracker ? "No departed trains" : "No departures",
-                  list_tracker ? "Try again later" : "Choose a route first", NULL);
+                  departures_empty_subtitle(route.from[0] && route.to[0] ? true : false,
+                    list_tracker ? true : false, departures_loading), NULL);
     return;
   }
   DepartureRow *row = &departure_rows[index->row];
@@ -510,6 +512,8 @@ static void show_departures_mode(int tracker) {
     });
   }
   window_stack_push(departures_window, true);
+  departures_pending = false;
+  departures_loading = route.from[0] && route.to[0];
   if (route.from[0] && route.to[0]) {
     save_message_ex(tracker ? "journey_status" : "departures", route.from, route.to,
       NULL, -1, NULL, tracker);
@@ -556,6 +560,7 @@ static void select_station_code(int target, const char *code, const char *name) 
   save_route();
   if (main_menu) menu_layer_reload_data(main_menu);
   save_message_ex("station_selected", code, NULL, NULL, target, name, -1);
+  departures_pending = route.from[0] && route.to[0];
 }
 
 static void parse_choice_rows(const char *text) {
@@ -628,7 +633,6 @@ static void choice_select(MenuLayer *menu, MenuIndex *index, void *context) {
   }
   if (choice_kind == CHOICE_STATION_FROM || choice_kind == CHOICE_STATION_TO) {
     select_station_code(target, row->code, row->name[0] ? row->name : row->title);
-    if (route.from[0] && route.to[0]) show_departures_window();
     return;
   }
   if (choice_kind == CHOICE_DELETE_FAVOURITES) {
@@ -642,7 +646,6 @@ static void choice_select(MenuLayer *menu, MenuIndex *index, void *context) {
   copy_text(route.to_name, sizeof(route.to_name), row->name2[0] ? row->name2 : row->code2);
   save_route();
   if (main_menu) menu_layer_reload_data(main_menu);
-  save_message_ex("journey_selected", route.from, route.to, NULL, -1, NULL, -1);
   show_departures_window();
 }
 
@@ -807,7 +810,6 @@ static void entry_submit(void) {
     copy_text(code, sizeof(code), entry_text);
     if (entry_window) window_stack_pop(true);
     select_station_code(target, code, code);
-    if (route.from[0] && route.to[0]) show_departures_window();
   } else {
     if (entry_length == 0) return;
     save_message_ex("search", NULL, NULL, NULL, entry_target, entry_text, -1);
@@ -1144,13 +1146,17 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     // Clay sends the individual settings keys when the local config page closes.
     if (dict_find(iter, MESSAGE_KEY_FromCode) && dict_find(iter, MESSAGE_KEY_ToCode)) {
       route_from_message(iter);
-      if (departures_window) save_message("departures", route.from, route.to, NULL, -1);
+      if (departures_window) {
+        departures_loading = true;
+        save_message("departures", route.from, route.to, NULL, -1);
+      }
     }
     return;
   }
   if (!command[0]) return;
 
   if (strcmp(command, "departures") == 0) {
+    departures_loading = false;
     list_tracker = tuple_integer(iter, MESSAGE_KEY_ArgSeq, 0);
     parse_departure_rows(tuple_text(iter, MESSAGE_KEY_Rows));
     if (departures_menu) {
@@ -1174,6 +1180,10 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     else copy_text(route.to_name, sizeof(route.to_name), name);
     save_route();
     if (main_menu) menu_layer_reload_data(main_menu);
+    if (departures_pending) {
+      departures_pending = false;
+      show_departures_window();
+    }
   } else if (strcmp(command, "notice") == 0) {
     TextLayer *title = active_title();
     if (title) text_layer_set_text(title, tuple_text(iter, MESSAGE_KEY_ErrorText));
@@ -1206,6 +1216,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     route_from_message(iter);
     if (departures_window) {
       text_layer_set_text(departures_title, route.from);
+      departures_loading = true;
       save_message("departures", route.from, route.to, NULL, -1);
     }
   } else if (strcmp(command, "platform_alert") == 0) {
@@ -1214,6 +1225,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     vibes_long_pulse();
   } else if (strcmp(command, "error") == 0) {
     pin_requested = false;
+    departures_loading = false;
     TextLayer *title = active_title();
     if (title) text_layer_set_text(title, tuple_text(iter, MESSAGE_KEY_ErrorText));
     vibes_short_pulse();

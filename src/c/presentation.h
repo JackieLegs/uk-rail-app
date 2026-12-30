@@ -35,4 +35,5 @@ bool departure_row_parse(char *line, DepartureRow *row);
 bool choice_row_parse(char *line, ChoiceRow *row);
 const char *settings_value_text(int setting, int value);
 int settings_next_value(int setting, int value);
+const char *departures_empty_subtitle(bool route_set, bool tracker, bool loading);
 int minutes_until_c(const char *value, int now_minutes);

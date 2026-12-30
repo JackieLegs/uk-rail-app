@@ -118,6 +118,13 @@ int settings_next_value(int setting, int value) {
   }
 }
 
+const char *departures_empty_subtitle(bool route_set, bool tracker, bool loading) {
+  if (tracker) return "Try again later";
+  if (!route_set) return "Choose a route first";
+  if (loading) return "Loading trains...";
+  return "No trains match this route";
+}
+
 int minutes_until_c(const char *value, int now_minutes) {
   int target;
   if (now_minutes < 0 || !parse_hhmm(value, &target)) return DUE_UNKNOWN;

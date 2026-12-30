@@ -65,6 +65,11 @@ int main(void) {
   assert(settings_next_value(SETTINGS_CLOCK, 1) == 0);
   assert(settings_next_value(SETTINGS_LARGE_TEXT, 0) == 1);
 
+  assert(strcmp(departures_empty_subtitle(false, false, false), "Choose a route first") == 0);
+  assert(strcmp(departures_empty_subtitle(true, false, false), "No trains match this route") == 0);
+  assert(strcmp(departures_empty_subtitle(true, false, true), "Loading trains...") == 0);
+  assert(strcmp(departures_empty_subtitle(false, true, false), "Try again later") == 0);
+
   puts("presentation tests passed");
   return 0;
 }
