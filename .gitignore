@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Pebble build outputs and SDK scratch files
+build/
+.lock-waf_*
+*.pbw
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+credentials/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp

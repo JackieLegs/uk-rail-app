@@ -1,0 +1,69 @@
+{
+  "name": "uk-rail-pin",
+  "author": "UK Rail Pin contributors",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app",
+    "uk-rail",
+    "train"
+  ],
+  "private": true,
+  "dependencies": {
+    "pebble-clay": "^1.0.4"
+  },
+  "pebble": {
+    "displayName": "UK Rail Pin",
+    "uuid": "7f3a9c21-6b4e-4f8a-9c2d-51e7a0b6d842",
+    "sdkVersion": "3",
+    "manifestVersion": 1,
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "messageKeys": [
+      "Command",
+      "ArgFrom",
+      "ArgTo",
+      "ArgIndex",
+      "ArgSeq",
+      "Rows",
+      "ErrorText",
+      "ServiceId",
+      "FromCode",
+      "ToCode",
+      "FromName",
+      "ToName",
+      "DepSched",
+      "DepExpected",
+      "DepStatus",
+      "DepCountdown",
+      "ArrSched",
+      "ArrExpected",
+      "ArrStatus",
+      "ArrCountdown",
+      "Destination",
+      "Operator",
+      "Platform",
+      "Pinned",
+      "Reminders",
+      "DataSource",
+      "ApiKey",
+      "ApiBase"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

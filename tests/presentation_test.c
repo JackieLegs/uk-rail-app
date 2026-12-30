@@ -1,0 +1,39 @@
+#include <assert.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../src/c/presentation.h"
+
+int main(void) {
+  char text[64];
+
+  format_due(text, sizeof(text), 12, false);
+  assert(strcmp(text, "Due in 12 min") == 0);
+  format_due(text, sizeof(text), 0, false);
+  assert(strcmp(text, "Due now") == 0);
+  format_due(text, sizeof(text), -3, false);
+  assert(strcmp(text, "Departed 3 min ago") == 0);
+  format_due(text, sizeof(text), -1, true);
+  assert(strcmp(text, "Arrived 1 min ago") == 0);
+  format_due(text, sizeof(text), DUE_UNKNOWN, false);
+  assert(strcmp(text, "Time unknown") == 0);
+
+  DepartureRow row;
+  char line[] = "08:34\tAbbey Wood\tOn time\tservice-1\tA";
+  assert(departure_row_parse(line, &row));
+  assert(strcmp(row.time, "08:34") == 0);
+  assert(strcmp(row.destination, "Abbey Wood") == 0);
+  assert(strcmp(row.status, "On time") == 0);
+  assert(strcmp(row.service_id, "service-1") == 0);
+  assert(strcmp(row.platform, "A") == 0);
+  char invalid[] = "not enough fields";
+  assert(!departure_row_parse(invalid, &row));
+
+  assert(minutes_until_c("00:10", 23 * 60 + 45) == 25);
+  assert(minutes_until_c("23:55", 5) == -10);
+  assert(minutes_until_c("not-a-time", 600) == DUE_UNKNOWN);
+
+  puts("presentation tests passed");
+  return 0;
+}

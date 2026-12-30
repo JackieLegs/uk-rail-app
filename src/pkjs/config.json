@@ -1,0 +1,78 @@
+[
+  { "type": "heading", "defaultValue": "UK Rail Pin" },
+  {
+    "type": "section",
+    "items": [
+      { "type": "heading", "defaultValue": "Your journey" },
+      {
+        "type": "input",
+        "messageKey": "FromCode",
+        "label": "Start station CRS",
+        "defaultValue": "",
+        "attributes": { "placeholder": "3 letters, e.g. PAD" }
+      },
+      {
+        "type": "input",
+        "messageKey": "FromName",
+        "label": "Start name (optional)",
+        "defaultValue": "",
+        "attributes": { "placeholder": "London Paddington" }
+      },
+      {
+        "type": "input",
+        "messageKey": "ToCode",
+        "label": "End station CRS",
+        "defaultValue": "",
+        "attributes": { "placeholder": "3 letters, e.g. ABW" }
+      },
+      {
+        "type": "input",
+        "messageKey": "ToName",
+        "label": "End name (optional)",
+        "defaultValue": "",
+        "attributes": { "placeholder": "Abbey Wood" }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "Reminders",
+        "label": "5-minute departure and arrival reminders",
+        "defaultValue": true
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      { "type": "heading", "defaultValue": "National Rail source" },
+      {
+        "type": "select",
+        "messageKey": "DataSource",
+        "label": "Timetable source",
+        "defaultValue": "server",
+        "options": [
+          { "label": "UK Rail (no account needed)", "value": "server" },
+          { "label": "Personal Rail Data key", "value": "personal" }
+        ]
+      },
+      {
+        "type": "text",
+        "defaultValue": "The default source fetches National Rail departure boards for you. You can instead use your own free Rail Data Marketplace key."
+      },
+      {
+        "type": "input",
+        "messageKey": "ApiKey",
+        "label": "Personal consumer key (optional)",
+        "defaultValue": "",
+        "attributes": { "placeholder": "Only needed for Personal Rail Data key" }
+      },
+      {
+        "type": "input",
+        "messageKey": "ApiBase",
+        "label": "Personal API base URL (optional)",
+        "defaultValue": "",
+        "attributes": { "placeholder": "Leave blank for the default National Rail endpoint" }
+      }
+    ]
+  },
+  { "type": "submit", "defaultValue": "Save" }
+]

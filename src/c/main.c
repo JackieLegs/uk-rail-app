@@ -1,0 +1,599 @@
+#include <pebble.h>
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "presentation.h"
+
+#define MAX_DEPARTURES 10
+#define MAX_ROWS_TEXT 1800
+#define PERSIST_ROUTE_KEY 1
+#define PERSIST_PIN_KEY 2
+
+typedef struct {
+  char from[8];
+  char to[8];
+  char from_name[48];
+  char to_name[48];
+} RouteData;
+
+typedef struct {
+  char id[64];
+  char from[8];
+  char to[8];
+  char from_name[48];
+  char to_name[48];
+  char destination[48];
+  char operator_name[32];
+  char platform[8];
+  char dep_sched[16];
+  char dep_expected[16];
+  char dep_status[24];
+  int dep_minutes;
+  char arr_sched[16];
+  char arr_expected[16];
+  char arr_status[24];
+  int arr_minutes;
+} TrainData;
+
+static RouteData route;
+static TrainData pinned;
+static TrainData detail;
+static DepartureRow departure_rows[MAX_DEPARTURES];
+static int departure_count;
+static int selected_departure;
+static bool pin_requested;
+
+static Window *main_window;
+static TextLayer *main_title;
+static MenuLayer *main_menu;
+static Window *departures_window;
+static TextLayer *departures_title;
+static MenuLayer *departures_menu;
+static Window *detail_window;
+static TextLayer *detail_title;
+static MenuLayer *detail_menu;
+static Window *pinned_window;
+static TextLayer *pinned_title;
+static MenuLayer *pinned_menu;
+static AppTimer *pinned_timer;
+static int pinned_ticks;
+
+void show_departures_window(void);
+void show_pinned_window(void);
+
+static void copy_text(char *destination, size_t size, const char *source) {
+  if (!source) source = "";
+  snprintf(destination, size, "%s", source);
+}
+
+static const char *tuple_text(DictionaryIterator *iter, uint32_t key) {
+  Tuple *tuple = dict_find(iter, key);
+  if (!tuple || tuple->type != TUPLE_CSTRING) return "";
+  return tuple->value->cstring;
+}
+
+static int tuple_integer(DictionaryIterator *iter, uint32_t key, int fallback) {
+  Tuple *tuple = dict_find(iter, key);
+  if (!tuple) return fallback;
+  if (tuple->type == TUPLE_INT) {
+    if (tuple->length == 1) return tuple->value->int8;
+    if (tuple->length == 2) return tuple->value->int16;
+    if (tuple->length == 4) return tuple->value->int32;
+  }
+  if (tuple->type == TUPLE_UINT) {
+    if (tuple->length == 1) return tuple->value->uint8;
+    if (tuple->length == 2) return tuple->value->uint16;
+    if (tuple->length == 4) return (int)tuple->value->uint32;
+  }
+  return fallback;
+}
+
+static void copy_tuple_text(char *destination, size_t size, DictionaryIterator *iter, uint32_t key) {
+  copy_text(destination, size, tuple_text(iter, key));
+}
+
+static void save_message(const char *command, const char *from, const char *to,
+                         const char *service_id, int index) {
+  DictionaryIterator *iter = NULL;
+  if (app_message_outbox_begin(&iter) != APP_MSG_OK) return;
+  dict_write_cstring(iter, MESSAGE_KEY_Command, command);
+  if (from) dict_write_cstring(iter, MESSAGE_KEY_ArgFrom, from);
+  if (to) dict_write_cstring(iter, MESSAGE_KEY_ArgTo, to);
+  if (service_id) dict_write_cstring(iter, MESSAGE_KEY_ServiceId, service_id);
+  if (index >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgIndex, index);
+  app_message_outbox_send();
+}
+
+static void load_persisted(void) {
+  memset(&route, 0, sizeof(route));
+  memset(&pinned, 0, sizeof(pinned));
+  int route_size = persist_read_data(PERSIST_ROUTE_KEY, &route, sizeof(route));
+  if (route_size != (int)sizeof(route)) memset(&route, 0, sizeof(route));
+  int pin_size = persist_read_data(PERSIST_PIN_KEY, &pinned, sizeof(pinned));
+  if (pin_size != (int)sizeof(pinned)) memset(&pinned, 0, sizeof(pinned));
+  if (!pinned.id[0]) pinned.dep_minutes = DUE_UNKNOWN;
+  if (!pinned.id[0]) pinned.arr_minutes = DUE_UNKNOWN;
+}
+
+static void save_route(void) {
+  persist_write_data(PERSIST_ROUTE_KEY, &route, sizeof(route));
+}
+
+static void save_pinned(void) {
+  persist_write_data(PERSIST_PIN_KEY, &pinned, sizeof(pinned));
+}
+
+static void clear_pinned(void) {
+  memset(&pinned, 0, sizeof(pinned));
+  pinned.dep_minutes = DUE_UNKNOWN;
+  pinned.arr_minutes = DUE_UNKNOWN;
+  persist_delete(PERSIST_PIN_KEY);
+}
+
+static TextLayer *make_title(Window *window, const char *text) {
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+  TextLayer *title = text_layer_create(GRect(4, 4, bounds.size.w - 8, 30));
+  text_layer_set_background_color(title, GColorClear);
+  text_layer_set_text_color(title, GColorBlack);
+  text_layer_set_font(title, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
+  text_layer_set_text(title, text);
+  layer_add_child(root, text_layer_get_layer(title));
+  return title;
+}
+
+static MenuLayer *make_menu(Window *window, int top) {
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+  MenuLayer *menu = menu_layer_create(GRect(0, top, bounds.size.w, bounds.size.h - top));
+  menu_layer_set_click_config_onto_window(menu, window);
+  layer_add_child(root, menu_layer_get_layer(menu));
+  return menu;
+}
+
+static uint16_t main_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
+  (void)menu;
+  (void)context;
+  return 2;
+}
+
+static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
+  (void)context;
+  const char *title = index->row == 0 ? "Pinned train" : "Departures";
+  const char *subtitle;
+  if (index->row == 0) {
+    subtitle = pinned.id[0] ? pinned.destination : "Pin a train from Departures";
+  } else {
+    subtitle = route.from[0] && route.to[0] ? route.from : "Set route in phone Settings";
+  }
+  menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
+}
+
+static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
+  (void)menu;
+  (void)context;
+  if (index->row == 0) {
+    if (pinned.id[0]) {
+      show_pinned_window();
+    } else {
+      text_layer_set_text(main_title, "Choose a train in Departures");
+      vibes_short_pulse();
+    }
+  } else {
+    show_departures_window();
+  }
+}
+
+static const MenuLayerCallbacks main_callbacks = {
+  .get_num_rows = main_row_count,
+  .draw_row = main_draw_row,
+  .select_click = main_select,
+};
+
+static void main_load(Window *window) {
+  main_title = make_title(window, "UK Rail Pin");
+  main_menu = make_menu(window, 36);
+  menu_layer_set_callbacks(main_menu, NULL, main_callbacks);
+}
+
+static void main_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(main_title);
+  menu_layer_destroy(main_menu);
+  main_title = NULL;
+  main_menu = NULL;
+  main_window = NULL;
+}
+
+static void show_main_window(void) {
+  if (!main_window) {
+    main_window = window_create();
+    window_set_window_handlers(main_window, (WindowHandlers) {
+      .load = main_load,
+      .unload = main_unload,
+    });
+  }
+  window_stack_push(main_window, true);
+}
+
+static uint16_t departures_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
+  (void)menu;
+  (void)context;
+  return departure_count > 0 ? departure_count : 1;
+}
+
+static void departures_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
+  (void)context;
+  if (departure_count == 0) {
+    menu_cell_basic_draw(ctx, cell, "No departures",
+                         route.from[0] ? "Set route in phone Settings" : "Choose a route first", NULL);
+    return;
+  }
+  DepartureRow *row = &departure_rows[index->row];
+  static char title[64];
+  static char subtitle[128];
+  if (row->platform[0]) {
+    snprintf(title, sizeof(title), "%s  %s", row->time, row->platform);
+  } else {
+    snprintf(title, sizeof(title), "%s", row->time);
+  }
+  snprintf(subtitle, sizeof(subtitle), "%s | %s", row->destination, row->status);
+  menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
+}
+
+static void departures_select(MenuLayer *menu, MenuIndex *index, void *context) {
+  (void)menu;
+  (void)context;
+  if (departure_count == 0) return;
+  selected_departure = index->row;
+  DepartureRow *row = &departure_rows[selected_departure];
+  text_layer_set_text(departures_title, "Loading train...");
+  save_message("service_detail", route.from, route.to, row->service_id, selected_departure);
+}
+
+static const MenuLayerCallbacks departures_callbacks = {
+  .get_num_rows = departures_row_count,
+  .draw_row = departures_draw_row,
+  .select_click = departures_select,
+};
+
+static void departures_load(Window *window) {
+  departures_title = make_title(window, route.from[0] && route.to[0] ? route.from : "Departures");
+  if (route.from[0] && route.to[0]) {
+    static char route_title[64];
+    snprintf(route_title, sizeof(route_title), "%s > %s", route.from, route.to);
+    text_layer_set_text(departures_title, route_title);
+  }
+  departures_menu = make_menu(window, 36);
+  menu_layer_set_callbacks(departures_menu, NULL, departures_callbacks);
+}
+
+static void departures_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(departures_title);
+  menu_layer_destroy(departures_menu);
+  departures_title = NULL;
+  departures_menu = NULL;
+  departures_window = NULL;
+}
+
+void show_departures_window(void) {
+  if (!departures_window) {
+    departures_window = window_create();
+    window_set_window_handlers(departures_window, (WindowHandlers) {
+      .load = departures_load,
+      .unload = departures_unload,
+    });
+  }
+  window_stack_push(departures_window, true);
+  if (route.from[0] && route.to[0]) {
+    save_message("departures", route.from, route.to, NULL, -1);
+  } else {
+    text_layer_set_text(departures_title, "Set route in phone Settings");
+  }
+}
+
+static uint16_t detail_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
+  (void)menu;
+  (void)context;
+  return 3;
+}
+
+static void detail_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
+  (void)context;
+  static char title[64];
+  static char subtitle[128];
+  static char due[64];
+  if (index->row == 0) {
+    menu_cell_basic_draw(ctx, cell, "Pin this train", "Track start and end times", NULL);
+    return;
+  }
+  bool arrival = index->row == 2;
+  const char *code = arrival ? detail.to : detail.from;
+  const char *expected = arrival ? detail.arr_expected : detail.dep_expected;
+  int minutes = arrival ? detail.arr_minutes : detail.dep_minutes;
+  snprintf(title, sizeof(title), "%s %s", arrival ? "End" : "Start", code);
+  format_due(due, sizeof(due), minutes, arrival);
+  snprintf(subtitle, sizeof(subtitle), "%s | %s", expected[0] ? expected : "--:--", due);
+  menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
+}
+
+static void detail_select(MenuLayer *menu, MenuIndex *index, void *context) {
+  (void)menu;
+  (void)context;
+  if (index->row != 0 || !detail.id[0]) return;
+  pin_requested = true;
+  text_layer_set_text(detail_title, "Pinning train...");
+  save_message("pin", detail.from, detail.to, detail.id, -1);
+}
+
+static const MenuLayerCallbacks detail_callbacks = {
+  .get_num_rows = detail_row_count,
+  .draw_row = detail_draw_row,
+  .select_click = detail_select,
+};
+
+static void detail_load(Window *window) {
+  detail_title = make_title(window, detail.destination[0] ? detail.destination : "Train detail");
+  detail_menu = make_menu(window, 36);
+  menu_layer_set_callbacks(detail_menu, NULL, detail_callbacks);
+}
+
+static void detail_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(detail_title);
+  menu_layer_destroy(detail_menu);
+  detail_title = NULL;
+  detail_menu = NULL;
+  detail_window = NULL;
+}
+
+static void show_detail_window(void) {
+  if (detail_window) return;
+  detail_window = window_create();
+  window_set_window_handlers(detail_window, (WindowHandlers) {
+    .load = detail_load,
+    .unload = detail_unload,
+  });
+  window_stack_push(detail_window, true);
+}
+
+static void update_pinned_countdowns(void) {
+  time_t now = time(NULL);
+  struct tm *local = localtime(&now);
+  int now_minutes = local ? local->tm_hour * 60 + local->tm_min : -1;
+  pinned.dep_minutes = minutes_until_c(pinned.dep_expected, now_minutes);
+  pinned.arr_minutes = minutes_until_c(pinned.arr_expected, now_minutes);
+}
+
+static void pinned_tick(void *data) {
+  (void)data;
+  if (!pinned_window) return;
+  update_pinned_countdowns();
+  if (pinned_menu) menu_layer_reload_data(pinned_menu);
+  pinned_ticks++;
+  if (pinned_ticks % 5 == 0 && window_stack_get_top_window() == pinned_window && pinned.id[0]) {
+    save_message("refresh_pin", pinned.from, pinned.to, pinned.id, -1);
+  }
+  pinned_timer = app_timer_register(60000, pinned_tick, NULL);
+}
+
+static uint16_t pinned_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
+  (void)menu;
+  (void)context;
+  return 4;
+}
+
+static void pinned_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
+  (void)context;
+  static char title[64];
+  static char subtitle[128];
+  static char due[64];
+  if (index->row == 0 || index->row == 1) {
+    bool arrival = index->row == 1;
+    const char *code = arrival ? pinned.to : pinned.from;
+    const char *expected = arrival ? pinned.arr_expected : pinned.dep_expected;
+    int minutes = arrival ? pinned.arr_minutes : pinned.dep_minutes;
+    snprintf(title, sizeof(title), "%s %s", arrival ? "End" : "Start", code);
+    format_due(due, sizeof(due), minutes, arrival);
+    snprintf(subtitle, sizeof(subtitle), "%s | %s", expected[0] ? expected : "--:--", due);
+    menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
+  } else if (index->row == 2) {
+    menu_cell_basic_draw(ctx, cell, "Refresh", "Fetch latest National Rail times", NULL);
+  } else {
+    menu_cell_basic_draw(ctx, cell, "Unpin train", pinned.destination, NULL);
+  }
+}
+
+static void pinned_select(MenuLayer *menu, MenuIndex *index, void *context) {
+  (void)menu;
+  (void)context;
+  if (!pinned.id[0]) return;
+  if (index->row == 3) {
+    save_message("unpin", pinned.from, pinned.to, pinned.id, -1);
+  } else {
+    text_layer_set_text(pinned_title, "Refreshing...");
+    save_message("refresh_pin", pinned.from, pinned.to, pinned.id, -1);
+  }
+}
+
+static const MenuLayerCallbacks pinned_callbacks = {
+  .get_num_rows = pinned_row_count,
+  .draw_row = pinned_draw_row,
+  .select_click = pinned_select,
+};
+
+static void pinned_load(Window *window) {
+  pinned_title = make_title(window, pinned.destination[0] ? pinned.destination : "Pinned train");
+  pinned_menu = make_menu(window, 36);
+  menu_layer_set_callbacks(pinned_menu, NULL, pinned_callbacks);
+  update_pinned_countdowns();
+  pinned_ticks = 0;
+  pinned_timer = app_timer_register(60000, pinned_tick, NULL);
+}
+
+static void pinned_unload(Window *window) {
+  (void)window;
+  if (pinned_timer) {
+    app_timer_cancel(pinned_timer);
+    pinned_timer = NULL;
+  }
+  text_layer_destroy(pinned_title);
+  menu_layer_destroy(pinned_menu);
+  pinned_title = NULL;
+  pinned_menu = NULL;
+  pinned_window = NULL;
+}
+
+void show_pinned_window(void) {
+  if (!pinned_window) {
+    pinned_window = window_create();
+    window_set_window_handlers(pinned_window, (WindowHandlers) {
+      .load = pinned_load,
+      .unload = pinned_unload,
+    });
+  }
+  window_stack_push(pinned_window, true);
+  if (pinned.id[0]) save_message("refresh_pin", pinned.from, pinned.to, pinned.id, -1);
+}
+
+static void parse_departure_rows(const char *text) {
+  char buffer[MAX_ROWS_TEXT + 1];
+  copy_text(buffer, sizeof(buffer), text);
+  departure_count = 0;
+  char *line = strtok(buffer, "\n");
+  while (line && departure_count < MAX_DEPARTURES) {
+    if (departure_row_parse(line, &departure_rows[departure_count])) departure_count++;
+    line = strtok(NULL, "\n");
+  }
+}
+
+static void train_from_message(TrainData *train, DictionaryIterator *iter) {
+  memset(train, 0, sizeof(*train));
+  copy_tuple_text(train->id, sizeof(train->id), iter, MESSAGE_KEY_ServiceId);
+  copy_tuple_text(train->from, sizeof(train->from), iter, MESSAGE_KEY_FromCode);
+  copy_tuple_text(train->to, sizeof(train->to), iter, MESSAGE_KEY_ToCode);
+  copy_tuple_text(train->from_name, sizeof(train->from_name), iter, MESSAGE_KEY_FromName);
+  copy_tuple_text(train->to_name, sizeof(train->to_name), iter, MESSAGE_KEY_ToName);
+  copy_tuple_text(train->destination, sizeof(train->destination), iter, MESSAGE_KEY_Destination);
+  copy_tuple_text(train->operator_name, sizeof(train->operator_name), iter, MESSAGE_KEY_Operator);
+  copy_tuple_text(train->platform, sizeof(train->platform), iter, MESSAGE_KEY_Platform);
+  copy_tuple_text(train->dep_sched, sizeof(train->dep_sched), iter, MESSAGE_KEY_DepSched);
+  copy_tuple_text(train->dep_expected, sizeof(train->dep_expected), iter, MESSAGE_KEY_DepExpected);
+  copy_tuple_text(train->dep_status, sizeof(train->dep_status), iter, MESSAGE_KEY_DepStatus);
+  copy_tuple_text(train->arr_sched, sizeof(train->arr_sched), iter, MESSAGE_KEY_ArrSched);
+  copy_tuple_text(train->arr_expected, sizeof(train->arr_expected), iter, MESSAGE_KEY_ArrExpected);
+  copy_tuple_text(train->arr_status, sizeof(train->arr_status), iter, MESSAGE_KEY_ArrStatus);
+  train->dep_minutes = tuple_integer(iter, MESSAGE_KEY_DepCountdown, DUE_UNKNOWN);
+  train->arr_minutes = tuple_integer(iter, MESSAGE_KEY_ArrCountdown, DUE_UNKNOWN);
+}
+
+static void route_from_message(DictionaryIterator *iter) {
+  copy_tuple_text(route.from, sizeof(route.from), iter, MESSAGE_KEY_FromCode);
+  copy_tuple_text(route.to, sizeof(route.to), iter, MESSAGE_KEY_ToCode);
+  copy_tuple_text(route.from_name, sizeof(route.from_name), iter, MESSAGE_KEY_FromName);
+  copy_tuple_text(route.to_name, sizeof(route.to_name), iter, MESSAGE_KEY_ToName);
+  save_route();
+}
+
+static TextLayer *active_title(void) {
+  Window *top = window_stack_get_top_window();
+  if (top == main_window) return main_title;
+  if (top == departures_window) return departures_title;
+  if (top == detail_window) return detail_title;
+  if (top == pinned_window) return pinned_title;
+  return NULL;
+}
+
+static void inbox_received(DictionaryIterator *iter, void *context) {
+  (void)context;
+  const char *command = tuple_text(iter, MESSAGE_KEY_Command);
+  if (!command[0]) {
+    // Clay sends the individual settings keys when the local config page closes.
+    if (dict_find(iter, MESSAGE_KEY_FromCode) && dict_find(iter, MESSAGE_KEY_ToCode)) {
+      route_from_message(iter);
+      if (departures_window) save_message("departures", route.from, route.to, NULL, -1);
+    }
+    return;
+  }
+  if (!command[0]) return;
+
+  if (strcmp(command, "departures") == 0) {
+    parse_departure_rows(tuple_text(iter, MESSAGE_KEY_Rows));
+    if (departures_menu) {
+      menu_layer_reload_data(departures_menu);
+      text_layer_set_text(departures_title, route.from[0] && route.to[0] ? route.from : "Departures");
+    }
+  } else if (strcmp(command, "detail") == 0) {
+    train_from_message(&detail, iter);
+    if (detail_window) {
+      menu_layer_reload_data(detail_menu);
+      text_layer_set_text(detail_title, detail.destination);
+    } else {
+      show_detail_window();
+    }
+  } else if (strcmp(command, "pinned") == 0) {
+    train_from_message(&pinned, iter);
+    save_pinned();
+    if (pin_requested && detail_window) window_stack_remove(detail_window, true);
+    pin_requested = false;
+    if (pinned_window) {
+      update_pinned_countdowns();
+      menu_layer_reload_data(pinned_menu);
+      text_layer_set_text(pinned_title, pinned.destination);
+    } else {
+      show_pinned_window();
+    }
+  } else if (strcmp(command, "unpinned") == 0) {
+    clear_pinned();
+    if (pinned_window) window_stack_pop(true);
+    if (main_menu) menu_layer_reload_data(main_menu);
+  } else if (strcmp(command, "route") == 0) {
+    route_from_message(iter);
+    if (departures_window) {
+      text_layer_set_text(departures_title, route.from);
+      save_message("departures", route.from, route.to, NULL, -1);
+    }
+  } else if (strcmp(command, "error") == 0) {
+    pin_requested = false;
+    TextLayer *title = active_title();
+    if (title) text_layer_set_text(title, tuple_text(iter, MESSAGE_KEY_ErrorText));
+    vibes_short_pulse();
+  }
+}
+
+static void inbox_dropped(AppMessageResult reason, void *context) {
+  (void)context;
+  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail Pin inbox dropped: %d", (int)reason);
+}
+
+static void outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
+  (void)iter;
+  (void)context;
+  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail Pin outbox failed: %d", (int)reason);
+}
+
+static void app_init(void) {
+  load_persisted();
+  app_message_open(4096, 512);
+  app_message_register_inbox_received(inbox_received);
+  app_message_register_inbox_dropped(inbox_dropped);
+  app_message_register_outbox_failed(outbox_failed);
+  show_main_window();
+}
+
+static void app_deinit(void) {
+  if (main_window) window_destroy(main_window);
+  if (departures_window) window_destroy(departures_window);
+  if (detail_window) window_destroy(detail_window);
+  if (pinned_window) window_destroy(pinned_window);
+}
+
+int main(void) {
+  app_init();
+  app_event_loop();
+  app_deinit();
+  return 0;
+}

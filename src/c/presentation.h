@@ -1,0 +1,18 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#define DUE_UNKNOWN (-2147483647 - 1)
+
+typedef struct {
+  char time[16];
+  char destination[48];
+  char status[24];
+  char service_id[64];
+  char platform[8];
+} DepartureRow;
+
+void format_due(char *buffer, size_t size, int minutes, bool arrival);
+bool departure_row_parse(char *line, DepartureRow *row);
+int minutes_until_c(const char *value, int now_minutes);
