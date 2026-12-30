@@ -14,7 +14,17 @@ typedef struct {
   char platform[8];
 } DepartureRow;
 
+typedef struct {
+  char title[64];
+  char subtitle[96];
+  char code[16];
+  char code2[16];
+  char name[48];
+  char name2[48];
+} ChoiceRow;
+
 void format_due(char *buffer, size_t size, int minutes, bool arrival);
 void format_carriages(char *buffer, size_t size, int carriages);
 bool departure_row_parse(char *line, DepartureRow *row);
+bool choice_row_parse(char *line, ChoiceRow *row);
 int minutes_until_c(const char *value, int now_minutes);

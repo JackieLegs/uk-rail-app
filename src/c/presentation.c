@@ -50,6 +50,17 @@ bool departure_row_parse(char *line, DepartureRow *row) {
   return cursor == NULL;
 }
 
+bool choice_row_parse(char *line, ChoiceRow *row) {
+  char *cursor = line;
+  return next_field(&cursor, row->title, sizeof(row->title)) &&
+    next_field(&cursor, row->subtitle, sizeof(row->subtitle)) &&
+    next_field(&cursor, row->code, sizeof(row->code)) &&
+    next_field(&cursor, row->code2, sizeof(row->code2)) &&
+    next_field(&cursor, row->name, sizeof(row->name)) &&
+    next_field(&cursor, row->name2, sizeof(row->name2)) &&
+    cursor == NULL;
+}
+
 static bool parse_hhmm(const char *value, int *minutes) {
   if (!value || strlen(value) != 5 || value[2] != ':' ||
       value[0] < '0' || value[0] > '9' || value[1] < '0' || value[1] > '9' ||

@@ -4,9 +4,11 @@ UK Rail Pin is a Pebble watchapp for UK train journeys. It shows direct departur
 
 ## Features
 
-- Set a start and end station using three-letter CRS codes in the Pebble phone settings.
+- Set a start and end station in phone settings or directly on the watch using recent stations, GPS, name search, or CRS entry.
 - Browse up to 10 direct services in the next two hours, including times, status, destination, and platform.
 - Open a service to see its departure and arrival times at the selected stations.
+- Use Journey Tracker to select trains that have already departed and open their details.
+- Reload recent or favourite journeys from the watch, swap direction, and save or delete favourites.
 - Pin one train and view countdowns on the watch.
 - See carriage counts when National Rail supplies the train formation.
 - Get an alert if a pinned train changes platform at the start or end station.
@@ -39,8 +41,11 @@ The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the 
 1. Open the UK Rail Pin settings in the Pebble phone app.
 2. Enter the start and end station CRS codes, for example `PAD` for London Paddington and `ABW` for Abbey Wood. Station names are optional.
 3. Choose **UK Rail (no account needed)** or **Personal Rail Data key**. For the personal option, enter your Rail Data Marketplace consumer key and, if needed, a custom API base URL.
-4. Save the settings, open UK Rail Pin on the watch, and choose **Departures**.
-5. Select a service to view its details, then choose **Pin this train** to keep it in the pinned-train view.
+4. Save the settings, or use the watch's **Start station** and **End station** menu items to choose stations directly.
+5. Choose **Departures** for upcoming trains or **Journey tracker** for departed trains.
+6. Select a service to view its details, then choose **Pin this train** to keep it in the pinned-train view.
+
+Use **Recent journeys** or **Favourite journeys** to reload a route, **Swap direction** to reverse it, and **Save current journey** to add it to favourites.
 
 Timeline entries are local pins created by the Pebble phone app for the pinned train. They use the latest expected departure and arrival times.
 
@@ -54,6 +59,12 @@ The default data source uses a hosted proxy. A personal API key is only used for
 - `tests/` — JavaScript and C tests
 - `package.json` — package metadata, Pebble manifest, and dependencies
 - `wscript` — Pebble SDK build configuration
+
+## Station data
+
+Offline station names, coordinates, name search, and nearest-station lookup use the
+[davwheat/uk-railway-stations](https://github.com/davwheat/uk-railway-stations) database
+(ODbL), included in `src/pkjs/stations.js` with its source attribution.
 
 ## Tests
 

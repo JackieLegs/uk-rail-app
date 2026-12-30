@@ -41,3 +41,11 @@ test('reachesDestination checks the destination and calling points', () => {
   assert.equal(rail.reachesDestination(service, 'PAD'), false);
   assert.equal(rail.reachesDestination({ destination: [{ crs: 'ABW' }] }, 'PAD'), true);
 });
+
+test('hasDeparted identifies services that have already left', () => {
+  const rail = loadRail();
+  assert.equal(rail.hasDeparted({ std: '08:34' }, 9 * 60), true);
+  assert.equal(rail.hasDeparted({ std: '09:34' }, 9 * 60), false);
+  assert.equal(rail.hasDeparted({ std: '00:10' }, 23 * 60 + 45), true);
+  assert.equal(rail.hasDeparted({ std: 'not-a-time' }, 9 * 60), false);
+});

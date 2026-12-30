@@ -8,8 +8,16 @@
 
 #define MAX_DEPARTURES 10
 #define MAX_ROWS_TEXT 1800
+#define MAX_CHOICE_ROWS_TEXT 2800
 #define PERSIST_ROUTE_KEY 1
 #define PERSIST_PIN_KEY 2
+#define MAX_CHOICES 10
+#define CHOICE_STATION_FROM 1
+#define CHOICE_STATION_TO 2
+#define CHOICE_RECENT_JOURNEYS 3
+#define CHOICE_FAVOURITES 4
+#define CHOICE_DELETE_FAVOURITES 5
+#define ENTRY_CHARSET "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 #-<'"
 
 typedef struct {
   char from[8];
@@ -46,6 +54,21 @@ static TrainData detail;
 static DepartureRow departure_rows[MAX_DEPARTURES];
 static int departure_count;
 static int selected_departure;
+static int list_tracker;
+static ChoiceRow choice_rows[MAX_CHOICES];
+static int choice_count;
+static int choice_kind;
+static Window *choice_window;
+static MenuLayer *choice_menu;
+static TextLayer *choice_title;
+static Window *entry_window;
+static TextLayer *entry_title;
+static TextLayer *entry_value;
+static char entry_text[24];
+static int entry_length;
+static int entry_char_index;
+static int entry_target;
+static bool entry_crs_mode;
 static bool pin_requested;
 
 static Window *main_window;
@@ -65,6 +88,12 @@ static int pinned_ticks;
 
 void show_departures_window(void);
 void show_pinned_window(void);
+static void show_tracker_window(void);
+static void show_choice_window(void);
+static void show_entry_window(int target, bool crs_mode);
+static void select_station_code(int target, const char *code, const char *name);
+static void request_station_choices(int target);
+static void request_journey_list(int kind);
 
 static void copy_text(char *destination, size_t size, const char *source) {
   if (!source) source = "";
@@ -97,8 +126,8 @@ static void copy_tuple_text(char *destination, size_t size, DictionaryIterator *
   copy_text(destination, size, tuple_text(iter, key));
 }
 
-static void save_message(const char *command, const char *from, const char *to,
-                         const char *service_id, int index) {
+static void save_message_ex(const char *command, const char *from, const char *to,
+                            const char *service_id, int index, const char *arg_name, int seq) {
   DictionaryIterator *iter = NULL;
   if (app_message_outbox_begin(&iter) != APP_MSG_OK) return;
   dict_write_cstring(iter, MESSAGE_KEY_Command, command);
@@ -106,7 +135,14 @@ static void save_message(const char *command, const char *from, const char *to,
   if (to) dict_write_cstring(iter, MESSAGE_KEY_ArgTo, to);
   if (service_id) dict_write_cstring(iter, MESSAGE_KEY_ServiceId, service_id);
   if (index >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgIndex, index);
+  if (arg_name) dict_write_cstring(iter, MESSAGE_KEY_ArgName, arg_name);
+  if (seq >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgSeq, seq);
   app_message_outbox_send();
+}
+
+static void save_message(const char *command, const char *from, const char *to,
+                         const char *service_id, int index) {
+  save_message_ex(command, from, to, service_id, index, NULL, -1);
 }
 
 static void load_persisted(void) {
@@ -164,17 +200,54 @@ static MenuLayer *make_menu(Window *window, int top) {
 static uint16_t main_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
   (void)menu;
   (void)context;
-  return 2;
+  return 10;
 }
 
 static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   (void)context;
-  const char *title = index->row == 0 ? "Pinned train" : "Departures";
-  const char *subtitle;
-  if (index->row == 0) {
-    subtitle = pinned.id[0] ? pinned.destination : "Pin a train from Departures";
-  } else {
-    subtitle = route.from[0] && route.to[0] ? route.from : "Set route in phone Settings";
+  const char *title = "";
+  const char *subtitle = "";
+  switch (index->row) {
+    case 0:
+      title = "Pinned train";
+      subtitle = pinned.id[0] ? pinned.destination : "Pin a train from Departures";
+      break;
+    case 1:
+      title = "Departures";
+      subtitle = route.from[0] && route.to[0] ? route.from : "Set a route on the watch";
+      break;
+    case 2:
+      title = "Journey tracker";
+      subtitle = "Select a departed train";
+      break;
+    case 3:
+      title = "Start station";
+      subtitle = route.from[0] ? route.from : "Choose on watch";
+      break;
+    case 4:
+      title = "End station";
+      subtitle = route.to[0] ? route.to : "Choose on watch";
+      break;
+    case 5:
+      title = "Recent journeys";
+      subtitle = "Reload a recent route";
+      break;
+    case 6:
+      title = "Favourite journeys";
+      subtitle = "Reload a saved route";
+      break;
+    case 7:
+      title = "Swap direction";
+      subtitle = "Exchange start and end";
+      break;
+    case 8:
+      title = "Save current journey";
+      subtitle = "Add this route to favourites";
+      break;
+    case 9:
+      title = "Delete favourite";
+      subtitle = "Remove a saved route";
+      break;
   }
   menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
 }
@@ -182,15 +255,63 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
 static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
   (void)menu;
   (void)context;
-  if (index->row == 0) {
-    if (pinned.id[0]) {
-      show_pinned_window();
-    } else {
-      text_layer_set_text(main_title, "Choose a train in Departures");
-      vibes_short_pulse();
-    }
-  } else {
-    show_departures_window();
+  switch (index->row) {
+    case 0:
+      if (pinned.id[0]) {
+        show_pinned_window();
+      } else {
+        text_layer_set_text(main_title, "Choose a train in Departures");
+        vibes_short_pulse();
+      }
+      break;
+    case 1:
+      show_departures_window();
+      break;
+    case 2:
+      show_tracker_window();
+      break;
+    case 3:
+      request_station_choices(0);
+      break;
+    case 4:
+      request_station_choices(1);
+      break;
+    case 5:
+      request_journey_list(CHOICE_RECENT_JOURNEYS);
+      break;
+    case 6:
+      request_journey_list(CHOICE_FAVOURITES);
+      break;
+    case 7:
+      if (route.from[0] && route.to[0]) {
+        char from[8], to[8], from_name[48], to_name[48];
+        copy_text(from, sizeof(from), route.from);
+        copy_text(to, sizeof(to), route.to);
+        copy_text(from_name, sizeof(from_name), route.from_name);
+        copy_text(to_name, sizeof(to_name), route.to_name);
+        copy_text(route.from, sizeof(route.from), to);
+        copy_text(route.to, sizeof(route.to), from);
+        copy_text(route.from_name, sizeof(route.from_name), to_name);
+        copy_text(route.to_name, sizeof(route.to_name), from_name);
+        save_route();
+        save_message_ex("journey_selected", route.from, route.to, NULL, -1, NULL, -1);
+        show_departures_window();
+      } else {
+        text_layer_set_text(main_title, "Set both stations first");
+        vibes_short_pulse();
+      }
+      break;
+    case 8:
+      if (route.from[0] && route.to[0]) {
+        save_message_ex("save_favourite", route.from, route.to, NULL, -1, NULL, -1);
+      } else {
+        text_layer_set_text(main_title, "Set both stations first");
+        vibes_short_pulse();
+      }
+      break;
+    case 9:
+      request_journey_list(CHOICE_DELETE_FAVOURITES);
+      break;
   }
 }
 
@@ -235,8 +356,8 @@ static uint16_t departures_row_count(MenuLayer *menu, uint16_t section_index, vo
 static void departures_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   (void)context;
   if (departure_count == 0) {
-    menu_cell_basic_draw(ctx, cell, "No departures",
-                         route.from[0] ? "Set route in phone Settings" : "Choose a route first", NULL);
+    menu_cell_basic_draw(ctx, cell, list_tracker ? "No departed trains" : "No departures",
+                         list_tracker ? "Try again later" : "Choose a route first", NULL);
     return;
   }
   DepartureRow *row = &departure_rows[index->row];
@@ -258,7 +379,7 @@ static void departures_select(MenuLayer *menu, MenuIndex *index, void *context) 
   selected_departure = index->row;
   DepartureRow *row = &departure_rows[selected_departure];
   text_layer_set_text(departures_title, "Loading train...");
-  save_message("service_detail", route.from, route.to, row->service_id, selected_departure);
+  save_message_ex("service_detail", route.from, route.to, row->service_id, selected_departure, NULL, list_tracker);
 }
 
 static const MenuLayerCallbacks departures_callbacks = {
@@ -268,8 +389,9 @@ static const MenuLayerCallbacks departures_callbacks = {
 };
 
 static void departures_load(Window *window) {
-  departures_title = make_title(window, route.from[0] && route.to[0] ? route.from : "Departures");
-  if (route.from[0] && route.to[0]) {
+  departures_title = make_title(window, list_tracker ? "Journey tracker" :
+    (route.from[0] && route.to[0] ? route.from : "Departures"));
+  if (!list_tracker && route.from[0] && route.to[0]) {
     static char route_title[64];
     snprintf(route_title, sizeof(route_title), "%s > %s", route.from, route.to);
     text_layer_set_text(departures_title, route_title);
@@ -287,7 +409,11 @@ static void departures_unload(Window *window) {
   departures_window = NULL;
 }
 
-void show_departures_window(void) {
+static void show_departures_mode(int tracker) {
+  list_tracker = tracker;
+  departure_count = 0;
+  if (departures_menu) menu_layer_reload_data(departures_menu);
+  if (departures_title) text_layer_set_text(departures_title, tracker ? "Journey tracker" : "Departures");
   if (!departures_window) {
     departures_window = window_create();
     window_set_window_handlers(departures_window, (WindowHandlers) {
@@ -297,10 +423,266 @@ void show_departures_window(void) {
   }
   window_stack_push(departures_window, true);
   if (route.from[0] && route.to[0]) {
-    save_message("departures", route.from, route.to, NULL, -1);
+    save_message_ex(tracker ? "journey_status" : "departures", route.from, route.to,
+      NULL, -1, NULL, tracker);
   } else {
-    text_layer_set_text(departures_title, "Set route in phone Settings");
+    text_layer_set_text(departures_title, "Choose stations on the watch");
   }
+}
+
+void show_departures_window(void) {
+  show_departures_mode(0);
+}
+
+static void show_tracker_window(void) {
+  show_departures_mode(1);
+}
+
+static void request_station_choices(int target) {
+  save_message_ex("station_choices", NULL, NULL, NULL, target, NULL, -1);
+}
+
+static void request_journey_list(int kind) {
+  const char *command = kind == CHOICE_RECENT_JOURNEYS ? "list_recent_journeys" : "list_favourites";
+  save_message_ex(command, NULL, NULL, NULL, -1, NULL, kind);
+}
+
+static void select_station_code(int target, const char *code, const char *name) {
+  if (target == 0) {
+    copy_text(route.from, sizeof(route.from), code);
+    copy_text(route.from_name, sizeof(route.from_name), name);
+  } else {
+    copy_text(route.to, sizeof(route.to), code);
+    copy_text(route.to_name, sizeof(route.to_name), name);
+  }
+  save_route();
+  if (main_menu) menu_layer_reload_data(main_menu);
+  save_message_ex("station_selected", code, NULL, NULL, target, name, -1);
+  if (route.from[0] && route.to[0]) save_message("departures", route.from, route.to, NULL, -1);
+}
+
+static void parse_choice_rows(const char *text) {
+  char buffer[MAX_CHOICE_ROWS_TEXT + 1];
+  copy_text(buffer, sizeof(buffer), text);
+  choice_count = 0;
+  char *line = strtok(buffer, "\n");
+  while (line && choice_count < MAX_CHOICES) {
+    if (choice_row_parse(line, &choice_rows[choice_count])) choice_count++;
+    line = strtok(NULL, "\n");
+  }
+}
+
+static const char *choice_title_text(void) {
+  switch (choice_kind) {
+    case CHOICE_STATION_FROM: return "Start station";
+    case CHOICE_STATION_TO: return "End station";
+    case CHOICE_RECENT_JOURNEYS: return "Recent journeys";
+    case CHOICE_FAVOURITES: return "Favourite journeys";
+    case CHOICE_DELETE_FAVOURITES: return "Delete favourite";
+    default: return "Choose";
+  }
+}
+
+static uint16_t choice_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
+  (void)menu;
+  (void)section_index;
+  (void)context;
+  return choice_count > 0 ? choice_count : 1;
+}
+
+static void choice_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
+  (void)context;
+  if (choice_count == 0) {
+    const char *empty = choice_kind == CHOICE_RECENT_JOURNEYS ? "No recent journeys" :
+      (choice_kind == CHOICE_STATION_FROM || choice_kind == CHOICE_STATION_TO ?
+       "No recent stations" : "No favourite journeys");
+    menu_cell_basic_draw(ctx, cell, empty, "Choose another option above", NULL);
+    return;
+  }
+  ChoiceRow *row = &choice_rows[index->row];
+  menu_cell_basic_draw(ctx, cell, row->title, row->subtitle, NULL);
+}
+
+static void choice_select(MenuLayer *menu, MenuIndex *index, void *context) {
+  (void)menu;
+  (void)context;
+  if (choice_count == 0) return;
+  ChoiceRow *row = &choice_rows[index->row];
+  int target = choice_kind == CHOICE_STATION_TO ? 1 : 0;
+  if (row->code[0] == '_' && row->code[1] == '_') {
+    if (strcmp(row->code, "__nearest") == 0) {
+      save_message_ex("nearest", NULL, NULL, NULL, target, NULL, -1);
+    } else if (strcmp(row->code, "__search") == 0) {
+      show_entry_window(target, false);
+    } else if (strcmp(row->code, "__crs") == 0) {
+      show_entry_window(target, true);
+    }
+    return;
+  }
+  if (choice_kind == CHOICE_STATION_FROM || choice_kind == CHOICE_STATION_TO) {
+    select_station_code(target, row->code, row->name[0] ? row->name : row->title);
+    return;
+  }
+  if (choice_kind == CHOICE_DELETE_FAVOURITES) {
+    save_message_ex("delete_favourite", row->code, row->code2, NULL, -1, NULL, -1);
+    return;
+  }
+  copy_text(route.from, sizeof(route.from), row->code);
+  copy_text(route.to, sizeof(route.to), row->code2);
+  copy_text(route.from_name, sizeof(route.from_name), row->name[0] ? row->name : row->code);
+  copy_text(route.to_name, sizeof(route.to_name), row->name2[0] ? row->name2 : row->code2);
+  save_route();
+  if (main_menu) menu_layer_reload_data(main_menu);
+  save_message_ex("journey_selected", route.from, route.to, NULL, -1, NULL, -1);
+  show_departures_window();
+}
+
+static const MenuLayerCallbacks choice_callbacks = {
+  .get_num_rows = choice_row_count,
+  .draw_row = choice_draw_row,
+  .select_click = choice_select,
+};
+
+static void choice_load(Window *window) {
+  choice_title = make_title(window, choice_title_text());
+  choice_menu = make_menu(window, 36);
+  menu_layer_set_callbacks(choice_menu, NULL, choice_callbacks);
+}
+
+static void choice_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(choice_title);
+  menu_layer_destroy(choice_menu);
+  choice_title = NULL;
+  choice_menu = NULL;
+  choice_window = NULL;
+}
+
+static void show_choice_window(void) {
+  if (!choice_window) {
+    choice_window = window_create();
+    window_set_window_handlers(choice_window, (WindowHandlers) {
+      .load = choice_load,
+      .unload = choice_unload,
+    });
+  }
+  window_stack_push(choice_window, true);
+}
+
+static void entry_update(void) {
+  if (!entry_value) return;
+  static char display[64];
+  if (ENTRY_CHARSET[entry_char_index] == ' ') {
+    snprintf(display, sizeof(display), "%s [space]", entry_text[0] ? entry_text : "_");
+  } else {
+    snprintf(display, sizeof(display), "%s [%c]", entry_text[0] ? entry_text : "_",
+      ENTRY_CHARSET[entry_char_index]);
+  }
+  text_layer_set_text(entry_value, display);
+}
+
+static void entry_submit(void) {
+  if (entry_crs_mode) {
+    if (entry_length != 3) return;
+    char code[4];
+    copy_text(code, sizeof(code), entry_text);
+    select_station_code(entry_target, code, code);
+  } else {
+    if (entry_length == 0) return;
+    save_message_ex("search", NULL, NULL, NULL, entry_target, entry_text, -1);
+  }
+  if (entry_window) window_stack_pop(true);
+}
+
+static void entry_select_click(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
+  char selected = ENTRY_CHARSET[entry_char_index];
+  if (selected == '<') {
+    if (entry_length > 0) entry_text[--entry_length] = '\0';
+  } else if (selected == '#') {
+    if (!entry_crs_mode) entry_submit();
+    return;
+  } else if (entry_length < (entry_crs_mode ? 3 : (int)sizeof(entry_text) - 1)) {
+    entry_text[entry_length++] = selected;
+    entry_text[entry_length] = '\0';
+    if (entry_crs_mode && entry_length == 3) {
+      entry_submit();
+      return;
+    }
+  }
+  entry_update();
+}
+
+static void entry_up_click(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
+  int count = strlen(ENTRY_CHARSET);
+  entry_char_index = (entry_char_index + count - 1) % count;
+  entry_update();
+}
+
+static void entry_down_click(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
+  int count = strlen(ENTRY_CHARSET);
+  entry_char_index = (entry_char_index + 1) % count;
+  entry_update();
+}
+
+static void entry_back_click(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
+  window_stack_pop(true);
+}
+
+static void entry_click_config(void *context) {
+  (void)context;
+  window_single_click_subscribe(BUTTON_ID_UP, entry_up_click);
+  window_single_click_subscribe(BUTTON_ID_DOWN, entry_down_click);
+  window_single_click_subscribe(BUTTON_ID_SELECT, entry_select_click);
+  window_single_click_subscribe(BUTTON_ID_BACK, entry_back_click);
+}
+
+static void entry_load(Window *window) {
+  const char *title = entry_crs_mode ?
+    (entry_target == 0 ? "Start CRS (3 chars)" : "End CRS (3 chars)") :
+    (entry_target == 0 ? "Search start station" : "Search end station");
+  entry_title = make_title(window, title);
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+  entry_value = text_layer_create(GRect(4, 42, bounds.size.w - 8, 42));
+  text_layer_set_background_color(entry_value, GColorClear);
+  text_layer_set_text_color(entry_value, GColorBlack);
+  text_layer_set_font(entry_value, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
+  layer_add_child(root, text_layer_get_layer(entry_value));
+  entry_update();
+}
+
+static void entry_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(entry_title);
+  text_layer_destroy(entry_value);
+  entry_title = NULL;
+  entry_value = NULL;
+  entry_window = NULL;
+}
+
+static void show_entry_window(int target, bool crs_mode) {
+  entry_target = target;
+  entry_crs_mode = crs_mode;
+  entry_length = 0;
+  entry_text[0] = '\0';
+  entry_char_index = 0;
+  if (!entry_window) {
+    entry_window = window_create();
+    window_set_window_handlers(entry_window, (WindowHandlers) {
+      .load = entry_load,
+      .unload = entry_unload,
+    });
+    window_set_click_config_provider(entry_window, entry_click_config);
+  }
+  window_stack_push(entry_window, true);
 }
 
 static uint16_t detail_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
@@ -517,6 +899,7 @@ static void route_from_message(DictionaryIterator *iter) {
   copy_tuple_text(route.from_name, sizeof(route.from_name), iter, MESSAGE_KEY_FromName);
   copy_tuple_text(route.to_name, sizeof(route.to_name), iter, MESSAGE_KEY_ToName);
   save_route();
+  if (main_menu) menu_layer_reload_data(main_menu);
 }
 
 static TextLayer *active_title(void) {
@@ -525,6 +908,8 @@ static TextLayer *active_title(void) {
   if (top == departures_window) return departures_title;
   if (top == detail_window) return detail_title;
   if (top == pinned_window) return pinned_title;
+  if (top == choice_window) return choice_title;
+  if (top == entry_window) return entry_title;
   return NULL;
 }
 
@@ -542,11 +927,33 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if (!command[0]) return;
 
   if (strcmp(command, "departures") == 0) {
+    list_tracker = tuple_integer(iter, MESSAGE_KEY_ArgSeq, 0);
     parse_departure_rows(tuple_text(iter, MESSAGE_KEY_Rows));
     if (departures_menu) {
       menu_layer_reload_data(departures_menu);
-      text_layer_set_text(departures_title, route.from[0] && route.to[0] ? route.from : "Departures");
+      text_layer_set_text(departures_title, list_tracker ? "Journey tracker" :
+        (route.from[0] && route.to[0] ? route.from : "Departures"));
     }
+  } else if (strcmp(command, "choices") == 0) {
+    choice_kind = tuple_integer(iter, MESSAGE_KEY_ArgSeq, CHOICE_FAVOURITES);
+    parse_choice_rows(tuple_text(iter, MESSAGE_KEY_Rows));
+    if (choice_menu) {
+      menu_layer_reload_data(choice_menu);
+      text_layer_set_text(choice_title, choice_title_text());
+    } else {
+      show_choice_window();
+    }
+  } else if (strcmp(command, "station_resolved") == 0) {
+    int target = tuple_integer(iter, MESSAGE_KEY_ArgIndex, 0);
+    const char *name = tuple_text(iter, MESSAGE_KEY_ResolvedName);
+    if (target == 0) copy_text(route.from_name, sizeof(route.from_name), name);
+    else copy_text(route.to_name, sizeof(route.to_name), name);
+    save_route();
+    if (main_menu) menu_layer_reload_data(main_menu);
+  } else if (strcmp(command, "notice") == 0) {
+    TextLayer *title = active_title();
+    if (title) text_layer_set_text(title, tuple_text(iter, MESSAGE_KEY_ErrorText));
+    vibes_short_pulse();
   } else if (strcmp(command, "detail") == 0) {
     train_from_message(&detail, iter);
     if (detail_window) {
@@ -614,6 +1021,8 @@ static void app_deinit(void) {
   if (departures_window) window_destroy(departures_window);
   if (detail_window) window_destroy(detail_window);
   if (pinned_window) window_destroy(pinned_window);
+  if (choice_window) window_destroy(choice_window);
+  if (entry_window) window_destroy(entry_window);
 }
 
 int main(void) {

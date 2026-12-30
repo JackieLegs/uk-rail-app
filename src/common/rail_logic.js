@@ -31,8 +31,17 @@ function reachesDestination(service, to) {
   return points.length === 0;
 }
 
+function hasDeparted(service, now) {
+  var target = trainLogic.minutesFromMidnight(service && service.std);
+  if (target === null || typeof now !== 'number' || now < 0) return false;
+  var difference = target - now;
+  if (difference > 720) difference -= 1440;
+  return difference <= 0;
+}
+
 module.exports = {
   boardPath: boardPath,
   findService: findService,
-  reachesDestination: reachesDestination
+  reachesDestination: reachesDestination,
+  hasDeparted: hasDeparted
 };

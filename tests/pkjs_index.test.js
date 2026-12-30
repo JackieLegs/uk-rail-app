@@ -21,6 +21,12 @@ const service = {
   }]
 };
 
+const stations = [
+  ['PAD', 'London Paddington', 51.516, -0.176],
+  ['ABW', 'Abbey Wood', 51.491, 0.120],
+  ['BDS', 'Bond Street', 51.514, -0.148]
+];
+
 function storage() {
   const values = new Map();
   return {
@@ -73,6 +79,11 @@ function harness(responses) {
     clearTimeout: () => {},
     localStorage,
     XMLHttpRequest: FakeXHR,
+    navigator: {
+      geolocation: {
+        getCurrentPosition: success => success({ coords: { latitude: 51.515, longitude: -0.15 } })
+      }
+    },
     Pebble: {
       addEventListener: (name, callback) => { handlers[name] = callback; },
       sendAppMessage: (message, success) => {
@@ -90,6 +101,9 @@ function harness(responses) {
       if (id === '../common/rail_logic.js') return require('../src/common/rail_logic.js');
       if (id === '../common/pin_store.js') return require('../src/common/pin_store.js');
       if (id === '../common/timeline_logic.js') return require('../src/common/timeline_logic.js');
+      if (id === '../common/journey_store.js') return require('../src/common/journey_store.js');
+      if (id === '../common/station_logic.js') return require('../src/common/station_logic.js');
+      if (id === './stations.js') return stations;
       throw new Error(`Unexpected require: ${id}`);
     }
   };
@@ -192,4 +206,81 @@ test('pinning adds timeline entries and unpinning removes them', () => {
     'uk-rail-pin-wanted-departure',
     'uk-rail-pin-wanted-arrival'
   ]);
+});
+
+test('watch station selection resolves names and provides station choices', () => {
+  const h = harness();
+  h.handlers.appmessage({
+    payload: { Command: 'station_selected', ArgIndex: 0, ArgFrom: 'PAD', ArgName: 'London Paddington' }
+  });
+  const resolved = h.sent.find(message => message.Command === 'station_resolved');
+  assert.ok(resolved);
+  assert.equal(resolved.ResolvedName, 'London Paddington');
+
+  h.handlers.appmessage({ payload: { Command: 'station_choices', ArgIndex: 0 } });
+  const choices = h.sent.find(message => message.Command === 'choices');
+  assert.ok(choices);
+  assert.equal(choices.ArgSeq, 1);
+  assert.match(choices.Rows, /Nearest station/);
+  assert.match(choices.Rows, /London Paddington/);
+  assert.ok(choices.Rows.split('\n').every(row => row.split('\t').length === 6));
+  assert.match(choices.Rows, /__nearest/);
+  assert.match(choices.Rows, /__search/);
+  assert.match(choices.Rows, /__crs/);
+
+  h.handlers.appmessage({ payload: { Command: 'search', ArgIndex: 1, ArgName: 'bond' } });
+  const search = h.sent.filter(message => message.Command === 'choices').pop();
+  assert.equal(search.ArgSeq, 2);
+  assert.match(search.Rows, /Bond Street/);
+
+  h.handlers.appmessage({ payload: { Command: 'nearest', ArgIndex: 0 } });
+  const nearest = h.sent.filter(message => message.Command === 'choices').pop();
+  assert.match(nearest.Rows, /Bond Street/);
+});
+
+test('watch favourite journeys can be saved, listed, and deleted', () => {
+  const h = harness();
+  h.handlers.appmessage({ payload: { Command: 'save_favourite', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+  assert.ok(h.sent.some(message => message.Command === 'notice'));
+
+  h.handlers.appmessage({ payload: { Command: 'list_favourites', ArgSeq: 4 } });
+  const choices = h.sent.find(message => message.Command === 'choices');
+  assert.equal(choices.ArgSeq, 4);
+  assert.match(choices.Rows, /PAD/);
+  assert.match(choices.Rows, /ABW/);
+
+  h.handlers.appmessage({ payload: { Command: 'delete_favourite', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+  h.handlers.appmessage({ payload: { Command: 'list_favourites', ArgSeq: 5 } });
+  const remaining = h.sent.filter(message => message.Command === 'choices').pop();
+  assert.doesNotMatch(remaining.Rows, /PAD/);
+});
+
+test('journey tracker lists departed trains and reuses them for details', () => {
+  const departed = JSON.parse(JSON.stringify(service));
+  departed.std = '00:00';
+  departed.etd = '00:00';
+  const h = harness([{ status: 200, data: { trainServices: [departed] } }]);
+  h.handlers.appmessage({ payload: { Command: 'journey_status', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+
+  const list = h.sent.find(message => message.Command === 'departures');
+  assert.ok(list);
+  assert.equal(list.ArgSeq, 1);
+  assert.match(list.Rows, /wanted/);
+
+  h.handlers.appmessage({
+    payload: { Command: 'service_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted', ArgSeq: 1 }
+  });
+  assert.equal(h.requests.length, 1);
+  assert.ok(h.sent.some(message => message.Command === 'detail' && message.ServiceId === 'wanted'));
+});
+
+test('watch recent journeys can be listed for reload', () => {
+  const h = harness();
+  h.handlers.appmessage({ payload: { Command: 'journey_selected', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+  h.handlers.appmessage({ payload: { Command: 'list_recent_journeys' } });
+  const choices = h.sent.find(message => message.Command === 'choices');
+  assert.ok(choices);
+  assert.equal(choices.ArgSeq, 3);
+  assert.match(choices.Rows, /PAD/);
+  assert.match(choices.Rows, /ABW/);
 });

@@ -37,6 +37,21 @@ int main(void) {
   char invalid[] = "not enough fields";
   assert(!departure_row_parse(invalid, &row));
 
+  ChoiceRow choice;
+  char choice_line[] = "London Paddington\tPAD\tPAD\t\tLondon Paddington\t";
+  assert(choice_row_parse(choice_line, &choice));
+  assert(strcmp(choice.title, "London Paddington") == 0);
+  assert(strcmp(choice.subtitle, "PAD") == 0);
+  assert(strcmp(choice.code, "PAD") == 0);
+  assert(strcmp(choice.code2, "") == 0);
+  assert(strcmp(choice.name, "London Paddington") == 0);
+  assert(strcmp(choice.name2, "") == 0);
+
+  ChoiceRow special;
+  char special_line[] = "Nearest station\tUse GPS\t__nearest\t\t\t";
+  assert(choice_row_parse(special_line, &special));
+  assert(strcmp(special.code, "__nearest") == 0);
+
   assert(minutes_until_c("00:10", 23 * 60 + 45) == 25);
   assert(minutes_until_c("23:55", 5) == -10);
   assert(minutes_until_c("not-a-time", 600) == DUE_UNKNOWN);
