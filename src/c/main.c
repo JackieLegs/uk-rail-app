@@ -301,7 +301,7 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
       break;
     case 4:
       title = "Search";
-      subtitle = "Find a station";
+      subtitle = "Trains for this route";
       break;
     case 5:
       title = "Swap";
@@ -321,7 +321,7 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
       break;
     case 9:
       title = "About";
-      subtitle = "UK Rail Pin";
+      subtitle = "UK Rail";
       break;
   }
   draw_menu_row(ctx, cell, title, subtitle, NULL);
@@ -344,7 +344,12 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
       request_station_choices(1);
       break;
     case 4:
-      show_entry_window(0, false);
+      if (route.from[0] && route.to[0]) {
+        show_departures_window();
+      } else {
+        text_layer_set_text(main_title, "Set both stations first");
+        vibes_short_pulse();
+      }
       break;
     case 5:
       if (route.from[0] && route.to[0]) {
@@ -388,7 +393,7 @@ static const MenuLayerCallbacks main_callbacks = {
 };
 
 static void main_load(Window *window) {
-  main_title = make_title(window, "UK Rail Pin");
+  main_title = make_title(window, "UK Rail");
   main_menu = make_menu(window, 36);
   menu_layer_set_callbacks(main_menu, NULL, main_callbacks);
 }
@@ -775,7 +780,7 @@ static void set_about_row(int row, const char *title, const char *subtitle) {
 static void show_about_window(void) {
   choice_kind = CHOICE_ABOUT;
   choice_count = 4;
-  set_about_row(0, "UK Rail Pin", "Version 1.0.0");
+  set_about_row(0, "UK Rail", "Version 1.0.0");
   set_about_row(1, "Timetable data", "National Rail Darwin / LDBWS");
   set_about_row(2, "Station data", "davwheat/uk-railway-stations (ODbL)");
   set_about_row(3, "Features", "Departures, Past Trains, Favourites");
@@ -1217,13 +1222,13 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
 
 static void inbox_dropped(AppMessageResult reason, void *context) {
   (void)context;
-  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail Pin inbox dropped: %d", (int)reason);
+  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail inbox dropped: %d", (int)reason);
 }
 
 static void outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
   (void)iter;
   (void)context;
-  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail Pin outbox failed: %d", (int)reason);
+  APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail outbox failed: %d", (int)reason);
 }
 
 static void app_init(void) {

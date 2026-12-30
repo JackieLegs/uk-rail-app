@@ -1,12 +1,13 @@
-# UK Rail Pin
+# UK Rail
 
-UK Rail Pin is a Pebble watchapp for UK train journeys. It shows direct departures for a saved route and lets you pin a service to see departure and arrival countdowns on a Pebble Time 2 (`emery`) and the other Pebble SDK 3 platforms enabled in `package.json`.
+UK Rail is a Pebble watchapp for UK train journeys. It shows direct departures for a saved route and lets you pin a service to see departure and arrival countdowns on a Pebble Time 2 (`emery`) and the other Pebble SDK 3 platforms enabled in `package.json`.
 
 ## Features
 
 - Set a start and end station in phone settings or directly on the watch using recent stations, GPS, name search, or CRS entry.
 - Browse configurable direct services (5, 8, 10, 15, or 20) in the next two hours, including times, status, destination, and platform.
 - Open a service to see its departure and arrival times at the selected stations.
+- Use **Search** to list available trains for the current route.
 - Use Past Trains to select trains that have already departed and open their details.
 - Reload recent or favourite journeys from the watch, swap direction, and save or delete favourites.
 - Check Journey Info for route details, delays, and disruption messages.
@@ -39,7 +40,7 @@ The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the 
 
 ## Configure and use
 
-1. Open the UK Rail Pin settings in the Pebble phone app.
+1. Open the UK Rail settings in the Pebble phone app.
 2. Enter the start and end station CRS codes, for example `PAD` for London Paddington and `ABW` for Abbey Wood. Station names are optional.
 3. Choose **UK Rail (no account needed)** or **Personal Rail Data key**. For the personal option, enter your Rail Data Marketplace consumer key and, if needed, a custom API base URL.
 4. Save the settings, or use the watch's **Start Station** and **End Station** menu items to choose stations directly. Choosing a complete route opens upcoming departures.

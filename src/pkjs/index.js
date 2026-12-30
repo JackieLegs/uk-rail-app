@@ -107,7 +107,7 @@ function fetchBoard(path, callback) {
 
 function send(message) {
   Pebble.sendAppMessage(message, function () {}, function (error) {
-    console.log('UK Rail Pin send failed: ' + JSON.stringify(error));
+    console.log('UK Rail send failed: ' + JSON.stringify(error));
   });
 }
 
@@ -454,7 +454,7 @@ function checkReminders(summary) {
     var text = item.noun === 'departure'
       ? 'Train due to depart ' + item.station + ' at ' + item.info.expected
       : 'Train due to arrive ' + item.station + ' at ' + item.info.expected;
-    Pebble.showSimpleNotificationOnPebble('UK Rail Pin', text);
+    Pebble.showSimpleNotificationOnPebble('UK Rail', text);
   });
 }
 
@@ -479,7 +479,7 @@ function pinService(from, to, serviceId, command, clock12) {
         previousPin.arrivalPlatform || '';
       trainLogic.platformChanges(previousPin, summary).forEach(function (change) {
         var text = 'Platform changed at ' + change.crs + ': ' + change.from + ' -> ' + change.to;
-        Pebble.showSimpleNotificationOnPebble('UK Rail Pin', text);
+        Pebble.showSimpleNotificationOnPebble('UK Rail', text);
         send({ Command: 'platform_alert', ErrorText: text });
       });
     } else {
@@ -687,10 +687,10 @@ Pebble.addEventListener('webviewclosed', function (event) {
       });
     }
   } catch (error) {
-    console.log('UK Rail Pin settings response was not JSON');
+    console.log('UK Rail settings response was not JSON');
   }
 });
 
 Pebble.addEventListener('ready', function () {
-  console.log('UK Rail Pin JS ready');
+  console.log('UK Rail JS ready');
 });
