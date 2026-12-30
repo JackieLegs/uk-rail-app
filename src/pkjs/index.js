@@ -4,12 +4,12 @@ var Clay = require('pebble-clay');
 var clayConfig = require('./config.json');
 var clay = new Clay(clayConfig);
 
-var trainLogic = require('../common/train_logic.js');
-var railLogic = require('../common/rail_logic.js');
-var pinStore = require('../common/pin_store.js');
-var timelineLogic = require('../common/timeline_logic.js');
-var journeyStore = require('../common/journey_store.js');
-var stationLogic = require('../common/station_logic.js');
+var trainLogic = require('./common/train_logic.js');
+var railLogic = require('./common/rail_logic.js');
+var pinStore = require('./common/pin_store.js');
+var timelineLogic = require('./common/timeline_logic.js');
+var journeyStore = require('./common/journey_store.js');
+var stationLogic = require('./common/station_logic.js');
 var stations = require('./stations.js');
 
 var DEFAULT_BASE = 'https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120';

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const timeline = require('../src/common/timeline_logic.js');
+const timeline = require('../src/pkjs/common/timeline_logic.js');
 
 test('timeline pins contain departure and arrival times for a pinned train', () => {
   const summary = {

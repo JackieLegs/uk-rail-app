@@ -97,12 +97,12 @@ function harness(responses) {
     require: id => {
       if (id === 'pebble-clay') return Clay;
       if (id === './config.json') return {};
-      if (id === '../common/train_logic.js') return require('../src/common/train_logic.js');
-      if (id === '../common/rail_logic.js') return require('../src/common/rail_logic.js');
-      if (id === '../common/pin_store.js') return require('../src/common/pin_store.js');
-      if (id === '../common/timeline_logic.js') return require('../src/common/timeline_logic.js');
-      if (id === '../common/journey_store.js') return require('../src/common/journey_store.js');
-      if (id === '../common/station_logic.js') return require('../src/common/station_logic.js');
+      if (id === './common/train_logic.js') return require('../src/pkjs/common/train_logic.js');
+      if (id === './common/rail_logic.js') return require('../src/pkjs/common/rail_logic.js');
+      if (id === './common/pin_store.js') return require('../src/pkjs/common/pin_store.js');
+      if (id === './common/timeline_logic.js') return require('../src/pkjs/common/timeline_logic.js');
+      if (id === './common/journey_store.js') return require('../src/pkjs/common/journey_store.js');
+      if (id === './common/station_logic.js') return require('../src/pkjs/common/station_logic.js');
       if (id === './stations.js') return stations;
       throw new Error(`Unexpected require: ${id}`);
     }

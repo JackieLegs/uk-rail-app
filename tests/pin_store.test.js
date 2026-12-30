@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 function loadStore() {
   try {
-    return require('../src/common/pin_store.js');
+    return require('../src/pkjs/common/pin_store.js');
   } catch (error) {
     assert.fail(`Pin store is unavailable: ${error.message}`);
   }

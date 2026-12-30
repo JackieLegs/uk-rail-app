@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 function loadRail() {
   try {
-    return require('../src/common/rail_logic.js');
+    return require('../src/pkjs/common/rail_logic.js');
   } catch (error) {
     assert.fail(`Rail logic is unavailable: ${error.message}`);
   }

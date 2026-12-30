@@ -71,8 +71,7 @@ The default data source uses a hosted proxy. A personal API key is only used for
 ## Project layout
 
 - `src/c/` — Pebble watch UI, message handling, and C presentation helpers
-- `src/pkjs/` — PebbleKit JS entry point and phone settings configuration
-- `src/common/` — shared JavaScript for train logic, route handling, and pinned-train storage
+- `src/pkjs/` — PebbleKit JS entry point, phone settings configuration, and shared CommonJS modules under `src/pkjs/common/`
 - `tests/` — JavaScript and C tests
 - `package.json` — package metadata, Pebble manifest, and dependencies
 - `wscript` — Pebble SDK build configuration

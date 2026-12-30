@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 function loadLogic() {
   try {
-    return require('../src/common/train_logic.js');
+    return require('../src/pkjs/common/train_logic.js');
   } catch (error) {
     assert.fail(`Train logic is unavailable: ${error.message}`);
   }

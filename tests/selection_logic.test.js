@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const journeyStore = require('../src/common/journey_store.js');
-const stationLogic = require('../src/common/station_logic.js');
+const journeyStore = require('../src/pkjs/common/journey_store.js');
+const stationLogic = require('../src/pkjs/common/station_logic.js');
 
 function storage() {
   const values = new Map();
