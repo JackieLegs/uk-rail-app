@@ -16,7 +16,7 @@ const service = {
   subsequentCallingPoints: [{
     callingPoint: [
       { locationName: 'Bond Street', crs: 'BDS', st: '08:37', et: '08:40' },
-      { locationName: 'Abbey Wood', crs: 'ABW', st: '09:04', et: '09:12' }
+      { locationName: 'Abbey Wood', crs: 'ABW', st: '09:04', et: '09:12', platform: 'B' }
     ]
   }]
 };
@@ -132,4 +132,38 @@ test('departures, detail, and pin follow one serviceID', () => {
   assert.equal(pin.departure.expected, '08:37');
   assert.equal(pin.arrival.expected, '09:12');
   assert.ok(h.sent.some(message => message.Command === 'pinned' && message.ServiceId === 'wanted'));
+});
+
+test('refresh alerts when a pinned train changes platform at either station', () => {
+  const h = harness();
+  const end = service.subsequentCallingPoints[0].callingPoint[1];
+  const originalPlatform = service.platform;
+  try {
+    h.handlers.appmessage({
+      payload: { Command: 'pin', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+    });
+    assert.equal(h.sent.filter(message => message.Command === 'platform_alert').length, 0);
+
+    h.handlers.appmessage({
+      payload: { Command: 'refresh_pin', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+    });
+    assert.equal(h.sent.filter(message => message.Command === 'platform_alert').length, 0);
+
+    service.platform = 'C';
+    end.platform = 'D';
+    h.handlers.appmessage({
+      payload: { Command: 'departures', ArgFrom: 'PAD', ArgTo: 'ABW' }
+    });
+    h.handlers.appmessage({
+      payload: { Command: 'refresh_pin', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+    });
+
+    const alerts = h.sent.filter(message => message.Command === 'platform_alert');
+    assert.equal(alerts.length, 2);
+    assert.ok(alerts.some(message => /PAD/.test(message.ErrorText) && /A/.test(message.ErrorText) && /C/.test(message.ErrorText)));
+    assert.ok(alerts.some(message => /ABW/.test(message.ErrorText) && /B/.test(message.ErrorText) && /D/.test(message.ErrorText)));
+  } finally {
+    service.platform = originalPlatform;
+    end.platform = 'B';
+  }
 });

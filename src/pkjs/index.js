@@ -250,6 +250,8 @@ function sendTrain(command, service, from, to) {
     Destination: summary.destination || summary.to,
     Operator: summary.operator,
     Platform: summary.platform,
+    DepPlatform: summary.departurePlatform,
+    ArrPlatform: summary.arrivalPlatform,
     DepSched: summary.departure.scheduled,
     DepExpected: summary.departure.expected,
     DepStatus: timeStatus(summary.departure),
@@ -297,9 +299,25 @@ function pinService(from, to, serviceId, command) {
       return;
     }
     var summary = trainLogic.serviceSummary(service, from, to, nowMinutes());
-    if (command === 'pin') pinStore.savePin(localStorage, summary);
-    else pinStore.savePin(localStorage, summary);
-    sendTrain(command === 'pin' ? 'pinned' : 'pinned', service, from, to);
+    var previousPin = pinStore.loadPin(localStorage);
+    var isRefresh = command === 'refresh_pin' && previousPin && previousPin.id === summary.id;
+    var savedSummary = summary;
+    if (isRefresh) {
+      savedSummary.pinnedDeparturePlatform = previousPin.pinnedDeparturePlatform ||
+        previousPin.departurePlatform || previousPin.platform || '';
+      savedSummary.pinnedArrivalPlatform = previousPin.pinnedArrivalPlatform ||
+        previousPin.arrivalPlatform || '';
+      trainLogic.platformChanges(previousPin, summary).forEach(function (change) {
+        var text = 'Platform changed at ' + change.crs + ': ' + change.from + ' -> ' + change.to;
+        Pebble.showSimpleNotificationOnPebble('UK Rail Pin', text);
+        send({ Command: 'platform_alert', ErrorText: text });
+      });
+    } else {
+      savedSummary.pinnedDeparturePlatform = summary.departurePlatform;
+      savedSummary.pinnedArrivalPlatform = summary.arrivalPlatform;
+    }
+    pinStore.savePin(localStorage, savedSummary);
+    sendTrain('pinned', service, from, to);
     checkReminders(summary);
   });
 }

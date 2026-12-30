@@ -27,6 +27,8 @@ typedef struct {
   char destination[48];
   char operator_name[32];
   char platform[8];
+  char dep_platform[8];
+  char arr_platform[8];
   int carriages;
   char dep_sched[16];
   char dep_expected[16];
@@ -495,6 +497,9 @@ static void train_from_message(TrainData *train, DictionaryIterator *iter) {
   copy_tuple_text(train->destination, sizeof(train->destination), iter, MESSAGE_KEY_Destination);
   copy_tuple_text(train->operator_name, sizeof(train->operator_name), iter, MESSAGE_KEY_Operator);
   copy_tuple_text(train->platform, sizeof(train->platform), iter, MESSAGE_KEY_Platform);
+  copy_tuple_text(train->dep_platform, sizeof(train->dep_platform), iter, MESSAGE_KEY_DepPlatform);
+  copy_tuple_text(train->arr_platform, sizeof(train->arr_platform), iter, MESSAGE_KEY_ArrPlatform);
+  if (!train->dep_platform[0]) copy_text(train->dep_platform, sizeof(train->dep_platform), train->platform);
   copy_tuple_text(train->dep_sched, sizeof(train->dep_sched), iter, MESSAGE_KEY_DepSched);
   copy_tuple_text(train->dep_expected, sizeof(train->dep_expected), iter, MESSAGE_KEY_DepExpected);
   copy_tuple_text(train->dep_status, sizeof(train->dep_status), iter, MESSAGE_KEY_DepStatus);
@@ -572,6 +577,10 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
       text_layer_set_text(departures_title, route.from);
       save_message("departures", route.from, route.to, NULL, -1);
     }
+  } else if (strcmp(command, "platform_alert") == 0) {
+    TextLayer *title = active_title();
+    if (title) text_layer_set_text(title, tuple_text(iter, MESSAGE_KEY_ErrorText));
+    vibes_long_pulse();
   } else if (strcmp(command, "error") == 0) {
     pin_requested = false;
     TextLayer *title = active_title();

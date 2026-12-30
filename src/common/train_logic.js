@@ -54,6 +54,45 @@ function findCallingPoint(service, crs) {
   return null;
 }
 
+function platformText(value) {
+  return value === undefined || value === null ? '' : String(value);
+}
+
+function callingPointPlatform(cp, fallback) {
+  if (cp) {
+    if (cp.platform !== undefined && cp.platform !== null && cp.platform !== '') {
+      return String(cp.platform);
+    }
+    if (cp.platformName !== undefined && cp.platformName !== null && cp.platformName !== '') {
+      return String(cp.platformName);
+    }
+  }
+  return platformText(fallback);
+}
+
+function platformChanges(previous, current) {
+  if (!previous || !current) return [];
+  var changes = [];
+  [
+    { key: 'departurePlatform', fallback: 'platform', station: 'start', crs: 'from' },
+    { key: 'arrivalPlatform', station: 'end', crs: 'to' }
+  ].forEach(function (item) {
+    var before = platformText(previous[item.key]);
+    if (!before && item.fallback) before = platformText(previous[item.fallback]);
+    var after = platformText(current[item.key]);
+    if (!after && item.fallback) after = platformText(current[item.fallback]);
+    if (before && after && before !== after) {
+      changes.push({
+        station: item.station,
+        crs: current[item.crs] || previous[item.crs] || '',
+        from: before,
+        to: after
+      });
+    }
+  });
+  return changes;
+}
+
 function carriageCount(service) {
   var coaches = service && service.formation && service.formation.coaches;
   return Array.isArray(coaches) ? coaches.length : null;
@@ -77,13 +116,17 @@ function serviceSummary(service, from, to, now) {
   arrival.cancelled = !!(endCp && (endCp.isCancelled || endCp.et === 'Cancelled'));
   withCountdown(departure, now);
   withCountdown(arrival, now);
+  var departurePlatform = callingPointPlatform(startCp, service.platform || service.departurePlatform);
+  var arrivalPlatform = callingPointPlatform(endCp, service.arrivalPlatform || service.destinationPlatform);
   return {
     id: service.serviceID || '',
     from: String(from || '').toUpperCase(),
     to: String(to || '').toUpperCase(),
     destination: locationName(service.destination),
     operator: service.operator || '',
-    platform: service.platform || '',
+    platform: departurePlatform,
+    departurePlatform: departurePlatform,
+    arrivalPlatform: arrivalPlatform,
     carriages: carriageCount(service),
     departure: departure,
     arrival: arrival,
@@ -111,6 +154,7 @@ module.exports = {
   formatCountdown: formatCountdown,
   shouldRemind: shouldRemind,
   carriageCount: carriageCount,
+  platformChanges: platformChanges,
   callingPoints: callingPoints,
   findCallingPoint: findCallingPoint,
   serviceSummary: serviceSummary
