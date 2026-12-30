@@ -34,6 +34,8 @@ function harness(responses) {
   const handlers = {};
   const sent = [];
   const requests = [];
+  const timelinePins = [];
+  const deletedTimelinePins = [];
   const localStorage = storage();
   const queue = (responses || []).slice();
 
@@ -77,6 +79,8 @@ function harness(responses) {
         sent.push(message);
         if (success) success();
       },
+      insertTimelinePin: pin => timelinePins.push(pin),
+      deleteTimelinePin: id => deletedTimelinePins.push(id),
       showSimpleNotificationOnPebble: () => {}
     },
     require: id => {
@@ -85,12 +89,13 @@ function harness(responses) {
       if (id === '../common/train_logic.js') return require('../src/common/train_logic.js');
       if (id === '../common/rail_logic.js') return require('../src/common/rail_logic.js');
       if (id === '../common/pin_store.js') return require('../src/common/pin_store.js');
+      if (id === '../common/timeline_logic.js') return require('../src/common/timeline_logic.js');
       throw new Error(`Unexpected require: ${id}`);
     }
   };
   const source = fs.readFileSync('src/pkjs/index.js', 'utf8');
   vm.runInNewContext(source, context, { filename: 'index.js' });
-  return { handlers, sent, requests, localStorage };
+  return { handlers, sent, requests, localStorage, timelinePins, deletedTimelinePins };
 }
 
 test('train messages include the number of carriages in the formation', () => {
@@ -166,4 +171,25 @@ test('refresh alerts when a pinned train changes platform at either station', ()
     service.platform = originalPlatform;
     end.platform = 'B';
   }
+});
+
+test('pinning adds timeline entries and unpinning removes them', () => {
+  const h = harness();
+  h.handlers.appmessage({
+    payload: { Command: 'pin', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+  });
+
+  assert.equal(h.timelinePins.length, 2);
+  assert.deepEqual(h.timelinePins.map(pin => pin.id), [
+    'uk-rail-pin-wanted-departure',
+    'uk-rail-pin-wanted-arrival'
+  ]);
+
+  h.handlers.appmessage({
+    payload: { Command: 'unpin', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+  });
+  assert.deepEqual(h.deletedTimelinePins, [
+    'uk-rail-pin-wanted-departure',
+    'uk-rail-pin-wanted-arrival'
+  ]);
 });

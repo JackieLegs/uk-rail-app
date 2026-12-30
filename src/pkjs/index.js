@@ -7,6 +7,7 @@ var clay = new Clay(clayConfig);
 var trainLogic = require('../common/train_logic.js');
 var railLogic = require('../common/rail_logic.js');
 var pinStore = require('../common/pin_store.js');
+var timelineLogic = require('../common/timeline_logic.js');
 
 var DEFAULT_BASE = 'https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120';
 var SERVER_BASE = 'https://uk-rail-api.uk-rail-api.workers.dev';
@@ -106,6 +107,20 @@ function send(message) {
 
 function sendError(text) {
   send({ Command: 'error', ErrorText: text });
+}
+
+function syncTimeline(summary) {
+  if (typeof Pebble.insertTimelinePin !== 'function') return;
+  timelineLogic.makePins(summary, new Date()).forEach(function (pin) {
+    Pebble.insertTimelinePin(pin);
+  });
+}
+
+function deleteTimeline(summary) {
+  if (!summary || typeof Pebble.deleteTimelinePin !== 'function') return;
+  timelineLogic.pinIds(summary).forEach(function (id) {
+    Pebble.deleteTimelinePin(id);
+  });
 }
 
 function field(value) {
@@ -316,7 +331,9 @@ function pinService(from, to, serviceId, command) {
       savedSummary.pinnedDeparturePlatform = summary.departurePlatform;
       savedSummary.pinnedArrivalPlatform = summary.arrivalPlatform;
     }
+    if (!isRefresh && previousPin && previousPin.id) deleteTimeline(previousPin);
     pinStore.savePin(localStorage, savedSummary);
+    syncTimeline(savedSummary);
     sendTrain('pinned', service, from, to);
     checkReminders(summary);
   });
@@ -345,6 +362,7 @@ Pebble.addEventListener('appmessage', function (event) {
       pinService(from, to, serviceId, 'refresh_pin');
       break;
     case 'unpin':
+      deleteTimeline(pinStore.loadPin(localStorage));
       pinStore.clearPin(localStorage);
       send({ Command: 'unpinned' });
       break;

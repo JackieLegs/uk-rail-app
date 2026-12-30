@@ -8,6 +8,9 @@ UK Rail Pin is a Pebble watchapp for UK train journeys. It shows direct departur
 - Browse up to 10 direct services in the next two hours, including times, status, destination, and platform.
 - Open a service to see its departure and arrival times at the selected stations.
 - Pin one train and view countdowns on the watch.
+- See carriage counts when National Rail supplies the train formation.
+- Get an alert if a pinned train changes platform at the start or end station.
+- Add the pinned train's departure and arrival times to the Pebble Timeline; refreshes update them and unpinning removes them.
 - Refresh the pinned train every five minutes while its screen is open.
 - Optionally receive a notification when a pinned service is within five minutes of departure or arrival.
 - Use the hosted UK Rail data source by default, or configure a personal Rail Data Marketplace API key.
@@ -38,6 +41,8 @@ The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the 
 3. Choose **UK Rail (no account needed)** or **Personal Rail Data key**. For the personal option, enter your Rail Data Marketplace consumer key and, if needed, a custom API base URL.
 4. Save the settings, open UK Rail Pin on the watch, and choose **Departures**.
 5. Select a service to view its details, then choose **Pin this train** to keep it in the pinned-train view.
+
+Timeline entries are local pins created by the Pebble phone app for the pinned train. They use the latest expected departure and arrival times.
 
 The default data source uses a hosted proxy. A personal API key is only used for requests to the personal data source and should not be committed to the repository.
 
