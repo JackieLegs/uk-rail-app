@@ -11,6 +11,7 @@ const service = {
   etd: '08:37',
   platform: 'A',
   operator: 'Elizabeth Line',
+  formation: { coaches: [{ number: '1' }, { number: '2' }] },
   destination: [{ locationName: 'Abbey Wood', crs: 'ABW' }],
   subsequentCallingPoints: [{
     callingPoint: [
@@ -91,6 +92,16 @@ function harness(responses) {
   vm.runInNewContext(source, context, { filename: 'index.js' });
   return { handlers, sent, requests, localStorage };
 }
+
+test('train messages include the number of carriages in the formation', () => {
+  const h = harness();
+  h.handlers.appmessage({
+    payload: { Command: 'service_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+  });
+  const detail = h.sent.find(message => message.Command === 'detail');
+  assert.ok(detail);
+  assert.equal(detail.Carriages, 2);
+});
 
 test('departures, detail, and pin follow one serviceID', () => {
   const h = harness();

@@ -27,6 +27,7 @@ typedef struct {
   char destination[48];
   char operator_name[32];
   char platform[8];
+  int carriages;
   char dep_sched[16];
   char dep_expected[16];
   char dep_status[24];
@@ -112,7 +113,11 @@ static void load_persisted(void) {
   int route_size = persist_read_data(PERSIST_ROUTE_KEY, &route, sizeof(route));
   if (route_size != (int)sizeof(route)) memset(&route, 0, sizeof(route));
   int pin_size = persist_read_data(PERSIST_PIN_KEY, &pinned, sizeof(pinned));
-  if (pin_size != (int)sizeof(pinned)) memset(&pinned, 0, sizeof(pinned));
+  if (pin_size != (int)sizeof(pinned)) {
+    memset(&pinned, 0, sizeof(pinned));
+    pinned.carriages = CARRIAGE_UNKNOWN;
+  }
+  if (!pinned.id[0]) pinned.carriages = CARRIAGE_UNKNOWN;
   if (!pinned.id[0]) pinned.dep_minutes = DUE_UNKNOWN;
   if (!pinned.id[0]) pinned.arr_minutes = DUE_UNKNOWN;
 }
@@ -127,6 +132,7 @@ static void save_pinned(void) {
 
 static void clear_pinned(void) {
   memset(&pinned, 0, sizeof(pinned));
+  pinned.carriages = CARRIAGE_UNKNOWN;
   pinned.dep_minutes = DUE_UNKNOWN;
   pinned.arr_minutes = DUE_UNKNOWN;
   persist_delete(PERSIST_PIN_KEY);
@@ -298,7 +304,7 @@ void show_departures_window(void) {
 static uint16_t detail_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
   (void)menu;
   (void)context;
-  return 3;
+  return 4;
 }
 
 static void detail_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
@@ -308,6 +314,11 @@ static void detail_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, 
   static char due[64];
   if (index->row == 0) {
     menu_cell_basic_draw(ctx, cell, "Pin this train", "Track start and end times", NULL);
+    return;
+  }
+  if (index->row == 3) {
+    format_carriages(subtitle, sizeof(subtitle), detail.carriages);
+    menu_cell_basic_draw(ctx, cell, "Carriages", subtitle, NULL);
     return;
   }
   bool arrival = index->row == 2;
@@ -383,7 +394,7 @@ static void pinned_tick(void *data) {
 static uint16_t pinned_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
   (void)menu;
   (void)context;
-  return 4;
+  return 5;
 }
 
 static void pinned_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
@@ -401,6 +412,9 @@ static void pinned_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, 
     snprintf(subtitle, sizeof(subtitle), "%s | %s", expected[0] ? expected : "--:--", due);
     menu_cell_basic_draw(ctx, cell, title, subtitle, NULL);
   } else if (index->row == 2) {
+    format_carriages(subtitle, sizeof(subtitle), pinned.carriages);
+    menu_cell_basic_draw(ctx, cell, "Carriages", subtitle, NULL);
+  } else if (index->row == 3) {
     menu_cell_basic_draw(ctx, cell, "Refresh", "Fetch latest National Rail times", NULL);
   } else {
     menu_cell_basic_draw(ctx, cell, "Unpin train", pinned.destination, NULL);
@@ -411,9 +425,9 @@ static void pinned_select(MenuLayer *menu, MenuIndex *index, void *context) {
   (void)menu;
   (void)context;
   if (!pinned.id[0]) return;
-  if (index->row == 3) {
+  if (index->row == 4) {
     save_message("unpin", pinned.from, pinned.to, pinned.id, -1);
-  } else {
+  } else if (index->row == 3) {
     text_layer_set_text(pinned_title, "Refreshing...");
     save_message("refresh_pin", pinned.from, pinned.to, pinned.id, -1);
   }
@@ -472,6 +486,7 @@ static void parse_departure_rows(const char *text) {
 
 static void train_from_message(TrainData *train, DictionaryIterator *iter) {
   memset(train, 0, sizeof(*train));
+  train->carriages = CARRIAGE_UNKNOWN;
   copy_tuple_text(train->id, sizeof(train->id), iter, MESSAGE_KEY_ServiceId);
   copy_tuple_text(train->from, sizeof(train->from), iter, MESSAGE_KEY_FromCode);
   copy_tuple_text(train->to, sizeof(train->to), iter, MESSAGE_KEY_ToCode);
@@ -488,6 +503,7 @@ static void train_from_message(TrainData *train, DictionaryIterator *iter) {
   copy_tuple_text(train->arr_status, sizeof(train->arr_status), iter, MESSAGE_KEY_ArrStatus);
   train->dep_minutes = tuple_integer(iter, MESSAGE_KEY_DepCountdown, DUE_UNKNOWN);
   train->arr_minutes = tuple_integer(iter, MESSAGE_KEY_ArrCountdown, DUE_UNKNOWN);
+  train->carriages = tuple_integer(iter, MESSAGE_KEY_Carriages, CARRIAGE_UNKNOWN);
 }
 
 static void route_from_message(DictionaryIterator *iter) {

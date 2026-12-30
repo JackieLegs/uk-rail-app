@@ -54,6 +54,11 @@ function findCallingPoint(service, crs) {
   return null;
 }
 
+function carriageCount(service) {
+  var coaches = service && service.formation && service.formation.coaches;
+  return Array.isArray(coaches) ? coaches.length : null;
+}
+
 function withCountdown(info, now) {
   info.minutesUntil = minutesUntil(info.expected, now);
   return info;
@@ -79,6 +84,7 @@ function serviceSummary(service, from, to, now) {
     destination: locationName(service.destination),
     operator: service.operator || '',
     platform: service.platform || '',
+    carriages: carriageCount(service),
     departure: departure,
     arrival: arrival,
     cancelled: departure.cancelled || arrival.cancelled
@@ -104,6 +110,7 @@ module.exports = {
   minutesUntil: minutesUntil,
   formatCountdown: formatCountdown,
   shouldRemind: shouldRemind,
+  carriageCount: carriageCount,
   callingPoints: callingPoints,
   findCallingPoint: findCallingPoint,
   serviceSummary: serviceSummary

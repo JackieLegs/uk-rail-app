@@ -16,6 +16,16 @@ void format_due(char *buffer, size_t size, int minutes, bool arrival) {
   }
 }
 
+void format_carriages(char *buffer, size_t size, int carriages) {
+  if (carriages == CARRIAGE_UNKNOWN) {
+    snprintf(buffer, size, "Carriage count unavailable");
+  } else if (carriages == 1) {
+    snprintf(buffer, size, "1 carriage");
+  } else {
+    snprintf(buffer, size, "%d carriages", carriages);
+  }
+}
+
 static bool next_field(char **cursor, char *destination, size_t size) {
   if (!cursor || !*cursor) return false;
   char *start = *cursor;

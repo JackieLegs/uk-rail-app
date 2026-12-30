@@ -257,6 +257,7 @@ function sendTrain(command, service, from, to) {
     ArrExpected: summary.arrival.expected,
     ArrStatus: timeStatus(summary.arrival)
   };
+  if (summary.carriages !== null) message.Carriages = summary.carriages;
   if (summary.departure.minutesUntil !== null) message.DepCountdown = summary.departure.minutesUntil;
   if (summary.arrival.minutesUntil !== null) message.ArrCountdown = summary.arrival.minutesUntil;
   send(message);

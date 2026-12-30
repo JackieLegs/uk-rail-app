@@ -19,6 +19,13 @@ int main(void) {
   format_due(text, sizeof(text), DUE_UNKNOWN, false);
   assert(strcmp(text, "Time unknown") == 0);
 
+  format_carriages(text, sizeof(text), 2);
+  assert(strcmp(text, "2 carriages") == 0);
+  format_carriages(text, sizeof(text), 1);
+  assert(strcmp(text, "1 carriage") == 0);
+  format_carriages(text, sizeof(text), -1);
+  assert(strcmp(text, "Carriage count unavailable") == 0);
+
   DepartureRow row;
   char line[] = "08:34\tAbbey Wood\tOn time\tservice-1\tA";
   assert(departure_row_parse(line, &row));

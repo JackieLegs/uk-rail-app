@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #define DUE_UNKNOWN (-2147483647 - 1)
+#define CARRIAGE_UNKNOWN (-1)
 
 typedef struct {
   char time[16];
@@ -14,5 +15,6 @@ typedef struct {
 } DepartureRow;
 
 void format_due(char *buffer, size_t size, int minutes, bool arrival);
+void format_carriages(char *buffer, size_t size, int carriages);
 bool departure_row_parse(char *line, DepartureRow *row);
 int minutes_until_c(const char *value, int now_minutes);
