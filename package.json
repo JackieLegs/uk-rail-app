@@ -61,6 +61,7 @@
       "DepPlatform",
       "ArrPlatform",
       "Carriages",
+      "Calls",
       "Pinned",
       "Reminders",
       "DataSource",

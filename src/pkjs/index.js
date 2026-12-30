@@ -430,6 +430,15 @@ function sendTrain(command, service, from, to, clock12) {
     ArrStatus: timeStatus(summary.arrival, clock12)
   };
   if (summary.carriages !== null) message.Carriages = summary.carriages;
+  var calls = trainLogic.callingPointRows(service, from, to, 12).map(function (call) {
+    return [
+      field(call.crs),
+      field(call.name),
+      field(formatTime(call.scheduled, clock12)),
+      field(formatTime(call.expected, clock12))
+    ].join('\t');
+  }).join('\n');
+  if (calls) message.Calls = calls;
   if (summary.departure.minutesUntil !== null) message.DepCountdown = summary.departure.minutesUntil;
   if (summary.arrival.minutesUntil !== null) message.ArrCountdown = summary.arrival.minutesUntil;
   // [recon] the watch distinguishes the pinned view from the detail view via the

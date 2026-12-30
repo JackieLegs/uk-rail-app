@@ -6,8 +6,10 @@ UK Rail is a Pebble watchapp for UK train journeys. It shows direct departures f
 
 - Set a start and end station in phone settings or directly on the watch using recent stations, GPS, name search, or CRS entry.
 - Browse configurable direct services (5, 8, 10, 15, or 20) in the next two hours, including times, status, destination, and platform.
-- Open a service to see its departure and arrival times at the selected stations.
+- Open a service to see its departure and arrival times, plus intermediate stops with scheduled and estimated times.
 - Use **Search** to list available trains for the current route.
+- A **Pinned** section above Favourites opens the pinned train.
+- A time bar is shown across the top of every menu.
 - High-contrast black-and-white list UI with inverted selection, matching the original UK Rail app.
 - Station code entry uses three letter tiles with button hints.
 - Use Past Trains to select trains that have already departed and open their details.

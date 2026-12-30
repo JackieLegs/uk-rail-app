@@ -29,10 +29,18 @@ typedef struct {
   char name2[48];
 } ChoiceRow;
 
+typedef struct {
+  char crs[8];
+  char name[48];
+  char scheduled[16];
+  char estimated[16];
+} CallingPointRow;
+
 void format_due(char *buffer, size_t size, int minutes, bool arrival);
 void format_carriages(char *buffer, size_t size, int carriages);
 bool departure_row_parse(char *line, DepartureRow *row);
 bool choice_row_parse(char *line, ChoiceRow *row);
+bool calling_point_row_parse(char *line, CallingPointRow *row);
 const char *settings_value_text(int setting, int value);
 int settings_next_value(int setting, int value);
 const char *departures_empty_subtitle(bool route_set, bool tracker, bool loading);

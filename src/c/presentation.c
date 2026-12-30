@@ -68,6 +68,15 @@ static bool parse_hhmm(const char *value, int *minutes) {
   return true;
 }
 
+bool calling_point_row_parse(char *line, CallingPointRow *row) {
+  char *cursor = line;
+  return next_field(&cursor, row->crs, sizeof(row->crs)) &&
+    next_field(&cursor, row->name, sizeof(row->name)) &&
+    next_field(&cursor, row->scheduled, sizeof(row->scheduled)) &&
+    next_field(&cursor, row->estimated, sizeof(row->estimated)) &&
+    cursor == NULL;
+}
+
 const char *settings_value_text(int setting, int value) {
   static char result[24];
   switch (setting) {

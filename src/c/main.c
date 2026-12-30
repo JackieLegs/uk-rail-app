@@ -7,6 +7,7 @@
 #include "presentation.h"
 
 #define MAX_DEPARTURES 20
+#define MAX_CALLING_POINTS 12
 #define MAX_ROWS_TEXT 1800
 #define MAX_CHOICE_ROWS_TEXT 2800
 #define PERSIST_ROUTE_KEY 1
@@ -87,6 +88,8 @@ static TrainData pinned;
 static TrainData detail;
 static DepartureRow departure_rows[MAX_DEPARTURES];
 static int departure_count;
+static CallingPointRow calling_point_rows[MAX_CALLING_POINTS];
+static int calling_point_count;
 static bool departures_loading;
 static bool departures_pending;
 static int selected_departure;
@@ -301,11 +304,78 @@ static void style_window(Window *window) {
   window_set_background_color(window, GColorBlack);
 }
 
-static TextLayer *make_title(Window *window, const char *text) {
-  style_window(window);
+#define MAX_TIME_BARS 10
+
+typedef struct {
+  Window *window;
+  TextLayer *layer;
+} TimeBar;
+
+static TimeBar time_bars[MAX_TIME_BARS];
+static int time_bar_count;
+
+static void update_time_bars(void) {
+  time_t now = time(NULL);
+  struct tm *local = localtime(&now);
+  if (!local) return;
+  char text[16];
+  if (settings.clock12) {
+    int hour = local->tm_hour % 12;
+    if (hour == 0) hour = 12;
+    snprintf(text, sizeof(text), "%d:%02d%s", hour, local->tm_min,
+      local->tm_hour < 12 ? "am" : "pm");
+  } else {
+    snprintf(text, sizeof(text), "%02d:%02d", local->tm_hour, local->tm_min);
+  }
+  for (int i = 0; i < time_bar_count; i++) {
+    text_layer_set_text(time_bars[i].layer, text);
+  }
+}
+
+static void remove_time_bar(Window *window) {
+  for (int i = 0; i < time_bar_count; i++) {
+    if (time_bars[i].window == window) {
+      if (time_bars[i].layer) text_layer_destroy(time_bars[i].layer);
+      for (int j = i; j < time_bar_count - 1; j++) time_bars[j] = time_bars[j + 1];
+      time_bar_count--;
+      return;
+    }
+  }
+}
+
+static TextLayer *add_time_bar(Window *window) {
+  for (int i = 0; i < time_bar_count; i++) {
+    if (time_bars[i].window == window) return time_bars[i].layer;
+  }
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  TextLayer *title = text_layer_create(GRect(4, 4, bounds.size.w - 8, 30));
+  TextLayer *layer = text_layer_create(GRect(0, 0, bounds.size.w, 18));
+  text_layer_set_background_color(layer, GColorBlack);
+  text_layer_set_text_color(layer, GColorWhite);
+  text_layer_set_font(layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+  text_layer_set_text_alignment(layer, GTextAlignmentCenter);
+  layer_add_child(root, text_layer_get_layer(layer));
+  if (time_bar_count < MAX_TIME_BARS) {
+    time_bars[time_bar_count].window = window;
+    time_bars[time_bar_count].layer = layer;
+    time_bar_count++;
+  }
+  update_time_bars();
+  return layer;
+}
+
+static void time_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  (void)tick_time;
+  (void)units_changed;
+  update_time_bars();
+}
+
+static TextLayer *make_title(Window *window, const char *text) {
+  style_window(window);
+  add_time_bar(window);
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+  TextLayer *title = text_layer_create(GRect(4, 20, bounds.size.w - 8, 28));
   text_layer_set_background_color(title, GColorBlack);
   text_layer_set_text_color(title, GColorWhite);
   text_layer_set_font(title, fonts_get_system_font(
@@ -362,7 +432,7 @@ static void draw_menu_row(GContext *ctx, const Layer *cell, const char *title,
 static uint16_t main_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
   (void)menu;
   (void)context;
-  return 10;
+  return 11;
 }
 
 static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
@@ -370,15 +440,23 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
   const char *title = "";
   const char *subtitle = "";
   switch (index->row) {
-    case 0:
+    case 0: {
+      title = "Pinned";
+      static char pinned_subtitle[64];
+      copy_text(pinned_subtitle, sizeof(pinned_subtitle),
+               pinned.id[0] ? pinned.destination : "No pinned train");
+      subtitle = pinned_subtitle;
+      break;
+    }
+    case 1:
       title = "Favourites";
       subtitle = "Saved journeys";
       break;
-    case 1:
+    case 2:
       title = "Recent";
       subtitle = "Recent journeys";
       break;
-    case 2: {
+    case 3: {
       title = "Start Station";
       static char start_subtitle[64];
       copy_text(start_subtitle, sizeof(start_subtitle), route.from_name[0] ? route.from_name :
@@ -386,7 +464,7 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
       subtitle = start_subtitle;
       break;
     }
-    case 3: {
+    case 4: {
       title = "End Station";
       static char end_subtitle[64];
       copy_text(end_subtitle, sizeof(end_subtitle), route.to_name[0] ? route.to_name :
@@ -394,27 +472,27 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
       subtitle = end_subtitle;
       break;
     }
-    case 4:
+    case 5:
       title = "Search";
       subtitle = "Trains for this route";
       break;
-    case 5:
+    case 6:
       title = "Swap";
       subtitle = "Start <-> End";
       break;
-    case 6:
+    case 7:
       title = "Journey Info";
       subtitle = "Delays and disruption";
       break;
-    case 7:
+    case 8:
       title = "Past Trains";
       subtitle = "Select a departed train";
       break;
-    case 8:
+    case 9:
       title = "Settings";
       subtitle = "Display and departures";
       break;
-    case 9:
+    case 10:
       title = "About";
       subtitle = "UK Rail";
       break;
@@ -427,18 +505,26 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
   (void)context;
   switch (index->row) {
     case 0:
-      request_journey_list(CHOICE_FAVOURITES);
+      if (pinned.id[0]) {
+        show_pinned_window();
+      } else {
+        text_layer_set_text(main_title, "No pinned train");
+        vibes_short_pulse();
+      }
       break;
     case 1:
-      request_journey_list(CHOICE_RECENT_JOURNEYS);
+      request_journey_list(CHOICE_FAVOURITES);
       break;
     case 2:
-      request_station_choices(0);
+      request_journey_list(CHOICE_RECENT_JOURNEYS);
       break;
     case 3:
-      request_station_choices(1);
+      request_station_choices(0);
       break;
     case 4:
+      request_station_choices(1);
+      break;
+    case 5:
       if (route.from[0] && route.to[0]) {
         show_departures_window();
       } else {
@@ -446,7 +532,7 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
         vibes_short_pulse();
       }
       break;
-    case 5:
+    case 6:
       if (route.from[0] && route.to[0]) {
         char from[8], to[8], from_name[48], to_name[48];
         copy_text(from, sizeof(from), route.from);
@@ -464,16 +550,16 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
         vibes_short_pulse();
       }
       break;
-    case 6:
+    case 7:
       request_journey_info();
       break;
-    case 7:
+    case 8:
       show_tracker_window();
       break;
-    case 8:
+    case 9:
       show_settings_window();
       break;
-    case 9:
+    case 10:
       show_about_window();
       break;
   }
@@ -488,12 +574,13 @@ static const MenuLayerCallbacks main_callbacks = {
 
 static void main_load(Window *window) {
   main_title = make_title(window, "UK Rail");
-  main_menu = make_menu(window, 36);
+  main_menu = make_menu(window, 50);
   menu_layer_set_callbacks(main_menu, NULL, main_callbacks);
 }
 
 static void main_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(main_title);
   menu_layer_destroy(main_menu);
   main_title = NULL;
@@ -576,12 +663,13 @@ static void departures_load(Window *window) {
     snprintf(route_title, sizeof(route_title), "%s > %s", route.from, route.to);
     text_layer_set_text(departures_title, route_title);
   }
-  departures_menu = make_menu(window, 36);
+  departures_menu = make_menu(window, 50);
   menu_layer_set_callbacks(departures_menu, NULL, departures_callbacks);
 }
 
 static void departures_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(departures_title);
   menu_layer_destroy(departures_menu);
   departures_title = NULL;
@@ -748,12 +836,13 @@ static const MenuLayerCallbacks choice_callbacks = {
 
 static void choice_load(Window *window) {
   choice_title = make_title(window, choice_title_text());
-  choice_menu = make_menu(window, 36);
+  choice_menu = make_menu(window, 50);
   menu_layer_set_callbacks(choice_menu, NULL, choice_callbacks);
 }
 
 static void choice_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(choice_title);
   menu_layer_destroy(choice_menu);
   choice_title = NULL;
@@ -827,6 +916,7 @@ static void settings_select(MenuLayer *menu, MenuIndex *index, void *context) {
     index->row == 4 ? SETTINGS_DEPARTURES : SETTINGS_COLOURS;
   update_setting_value(index->row, settings_next_value(setting, settings_value(index->row)));
   save_settings();
+  update_time_bars();
   if (settings_menu) menu_layer_reload_data(settings_menu);
   vibes_short_pulse();
 }
@@ -840,12 +930,13 @@ static const MenuLayerCallbacks settings_callbacks = {
 
 static void settings_load(Window *window) {
   settings_title = make_title(window, "Settings");
-  settings_menu = make_menu(window, 36);
+  settings_menu = make_menu(window, 50);
   menu_layer_set_callbacks(settings_menu, NULL, settings_callbacks);
 }
 
 static void settings_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(settings_title);
   menu_layer_destroy(settings_menu);
   settings_title = NULL;
@@ -879,9 +970,10 @@ static const char ABOUT_TEXT[] =
 
 static void about_load(Window *window) {
   style_window(window);
+  add_time_bar(window);
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  about_text = text_layer_create(GRect(8, 8, bounds.size.w - 16, bounds.size.h - 16));
+  about_text = text_layer_create(GRect(8, 24, bounds.size.w - 16, bounds.size.h - 32));
   if (!about_text) return;
   text_layer_set_background_color(about_text, GColorBlack);
   text_layer_set_text_color(about_text, GColorWhite);
@@ -894,6 +986,7 @@ static void about_load(Window *window) {
 
 static void about_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   if (about_text) text_layer_destroy(about_text);
   about_text = NULL;
   about_window = NULL;
@@ -1034,7 +1127,7 @@ static void entry_load(Window *window) {
   text_layer_set_text_alignment(entry_title, GTextAlignmentCenter);
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  entry_canvas = layer_create(GRect(0, 36, bounds.size.w, bounds.size.h - 36));
+  entry_canvas = layer_create(GRect(0, 48, bounds.size.w, bounds.size.h - 48));
   layer_set_update_proc(entry_canvas, entry_canvas_update);
   layer_add_child(root, entry_canvas);
   entry_update();
@@ -1042,6 +1135,7 @@ static void entry_load(Window *window) {
 
 static void entry_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(entry_title);
   layer_destroy(entry_canvas);
   entry_title = NULL;
@@ -1069,7 +1163,7 @@ static void show_entry_window(int target, bool crs_mode) {
 static uint16_t detail_row_count(MenuLayer *menu, uint16_t section_index, void *context) {
   (void)menu;
   (void)context;
-  return 4;
+  return 4 + calling_point_count;
 }
 
 static void detail_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
@@ -1084,6 +1178,21 @@ static void detail_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, 
   if (index->row == 3) {
     format_carriages(subtitle, sizeof(subtitle), detail.carriages);
     draw_menu_row(ctx, cell, "Carriages", subtitle, NULL);
+    return;
+  }
+  if (index->row >= 4) {
+    int call_index = index->row - 4;
+    if (call_index >= calling_point_count) return;
+    CallingPointRow *call = &calling_point_rows[call_index];
+    if (call->name[0]) {
+      snprintf(title, sizeof(title), "%s %s", call->crs, call->name);
+    } else {
+      snprintf(title, sizeof(title), "%s", call->crs);
+    }
+    snprintf(subtitle, sizeof(subtitle), "Sch %s  Est %s",
+      call->scheduled[0] ? call->scheduled : "--:--",
+      call->estimated[0] ? call->estimated : "--:--");
+    draw_menu_row(ctx, cell, title, subtitle, NULL);
     return;
   }
   bool arrival = index->row == 2;
@@ -1114,12 +1223,13 @@ static const MenuLayerCallbacks detail_callbacks = {
 
 static void detail_load(Window *window) {
   detail_title = make_title(window, detail.destination[0] ? detail.destination : "Train detail");
-  detail_menu = make_menu(window, 36);
+  detail_menu = make_menu(window, 50);
   menu_layer_set_callbacks(detail_menu, NULL, detail_callbacks);
 }
 
 static void detail_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   text_layer_destroy(detail_title);
   menu_layer_destroy(detail_menu);
   detail_title = NULL;
@@ -1208,7 +1318,7 @@ static const MenuLayerCallbacks pinned_callbacks = {
 
 static void pinned_load(Window *window) {
   pinned_title = make_title(window, pinned.destination[0] ? pinned.destination : "Pinned train");
-  pinned_menu = make_menu(window, 36);
+  pinned_menu = make_menu(window, 50);
   menu_layer_set_callbacks(pinned_menu, NULL, pinned_callbacks);
   update_pinned_countdowns();
   pinned_ticks = 0;
@@ -1217,6 +1327,7 @@ static void pinned_load(Window *window) {
 
 static void pinned_unload(Window *window) {
   (void)window;
+  remove_time_bar(window);
   if (pinned_timer) {
     app_timer_cancel(pinned_timer);
     pinned_timer = NULL;
@@ -1238,6 +1349,19 @@ void show_pinned_window(void) {
   }
   window_stack_push(pinned_window, true);
   if (pinned.id[0]) save_message("refresh_pin", pinned.from, pinned.to, pinned.id, -1);
+}
+
+static void parse_calling_points(const char *text) {
+  char buffer[MAX_ROWS_TEXT + 1];
+  copy_text(buffer, sizeof(buffer), text);
+  calling_point_count = 0;
+  char *line = strtok(buffer, "\n");
+  while (line && calling_point_count < MAX_CALLING_POINTS) {
+    if (calling_point_row_parse(line, &calling_point_rows[calling_point_count])) {
+      calling_point_count++;
+    }
+    line = strtok(NULL, "\n");
+  }
 }
 
 static void parse_departure_rows(const char *text) {
@@ -1348,6 +1472,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     vibes_short_pulse();
   } else if (strcmp(command, "detail") == 0) {
     train_from_message(&detail, iter);
+    parse_calling_points(tuple_text(iter, MESSAGE_KEY_Calls));
     if (detail_window) {
       menu_layer_reload_data(detail_menu);
       text_layer_set_text(detail_title, detail.destination);
@@ -1410,10 +1535,12 @@ static void app_init(void) {
   app_message_register_inbox_dropped(inbox_dropped);
   app_message_register_outbox_sent(outbox_sent_handler);
   app_message_register_outbox_failed(outbox_failed);
+  tick_timer_service_subscribe(MINUTE_UNIT, time_tick_handler);
   show_main_window();
 }
 
 static void app_deinit(void) {
+  tick_timer_service_unsubscribe();
   if (main_window) window_destroy(main_window);
   if (settings_window) window_destroy(settings_window);
   if (departures_window) window_destroy(departures_window);

@@ -120,6 +120,7 @@ test('train messages include the number of carriages in the formation', () => {
   const detail = h.sent.find(message => message.Command === 'detail');
   assert.ok(detail);
   assert.equal(detail.Carriages, 2);
+  assert.equal(detail.Calls, 'BDS\tBond Street\t08:37\t08:40');
 });
 
 test('departures, detail, and pin follow one serviceID', () => {

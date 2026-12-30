@@ -31,6 +31,22 @@ test('callingPointTime preserves a cancellation instead of showing the scheduled
   });
 });
 
+test('callingPointRows lists intermediate stops with scheduled and estimated times', () => {
+  const logic = loadLogic();
+  const service = {
+    subsequentCallingPoints: [{
+      callingPoint: [
+        { crs: 'PAD', locationName: 'London Paddington', st: '08:00', et: '08:01' },
+        { crs: 'BDS', locationName: 'Bond Street', st: '08:37', et: '08:40' },
+        { crs: 'ABW', locationName: 'Abbey Wood', st: '09:04', et: '09:12' }
+      ]
+    }]
+  };
+  assert.deepEqual(logic.callingPointRows(service, 'PAD', 'ABW', 10), [
+    { crs: 'BDS', name: 'Bond Street', scheduled: '08:37', expected: '08:40' }
+  ]);
+});
+
 test('serviceSummary builds departure and arrival countdowns for one service', () => {
   const logic = loadLogic();
   const service = {

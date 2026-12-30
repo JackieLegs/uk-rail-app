@@ -52,6 +52,16 @@ int main(void) {
   assert(choice_row_parse(special_line, &special));
   assert(strcmp(special.code, "__nearest") == 0);
 
+  CallingPointRow call;
+  char call_line[] = "BDS\tBond Street\t08:37\t08:40";
+  assert(calling_point_row_parse(call_line, &call));
+  assert(strcmp(call.crs, "BDS") == 0);
+  assert(strcmp(call.name, "Bond Street") == 0);
+  assert(strcmp(call.scheduled, "08:37") == 0);
+  assert(strcmp(call.estimated, "08:40") == 0);
+  char invalid_call[] = "BDS\tBond Street";
+  assert(!calling_point_row_parse(invalid_call, &call));
+
   assert(minutes_until_c("00:10", 23 * 60 + 45) == 25);
   assert(minutes_until_c("23:55", 5) == -10);
   assert(minutes_until_c("not-a-time", 600) == DUE_UNKNOWN);

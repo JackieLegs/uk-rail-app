@@ -93,6 +93,24 @@ function platformChanges(previous, current) {
   return changes;
 }
 
+function callingPointRows(service, from, to, limit) {
+  var start = String(from || '').toUpperCase();
+  var end = String(to || '').toUpperCase();
+  var rows = [];
+  callingPoints(service).forEach(function (cp) {
+    var crs = String(cp && cp.crs || '').toUpperCase();
+    if (!crs || crs === start || crs === end) return;
+    var time = callingPointTime(cp);
+    rows.push({
+      crs: crs,
+      name: cp && cp.locationName ? cp.locationName : '',
+      scheduled: time.scheduled,
+      expected: time.expected
+    });
+  });
+  return rows.slice(0, limit || 10);
+}
+
 function carriageCount(service) {
   var coaches = service && service.formation && service.formation.coaches;
   return Array.isArray(coaches) ? coaches.length : null;
@@ -156,6 +174,7 @@ module.exports = {
   carriageCount: carriageCount,
   platformChanges: platformChanges,
   callingPoints: callingPoints,
+  callingPointRows: callingPointRows,
   findCallingPoint: findCallingPoint,
   serviceSummary: serviceSummary
 };
