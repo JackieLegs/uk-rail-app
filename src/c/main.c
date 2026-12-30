@@ -864,8 +864,8 @@ static void show_settings_window(void) {
   window_stack_push(settings_window, true);
 }
 
-static const char *ABOUT_TEXT =
-  "UK Rail\nVersion %s\n\n"
+static const char ABOUT_TEXT[] =
+  "UK Rail\nVersion " APP_VERSION "\n\n"
   "Live UK train departures from National Rail (Darwin / LDBWS).\n\n"
   "Works with no sign-up through the UK Trains server. You can add your own "
   "free key from raildata.org.uk in Settings.\n\n"
@@ -882,20 +882,19 @@ static void about_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
   about_text = text_layer_create(GRect(8, 8, bounds.size.w - 16, bounds.size.h - 16));
+  if (!about_text) return;
   text_layer_set_background_color(about_text, GColorBlack);
   text_layer_set_text_color(about_text, GColorWhite);
   text_layer_set_font(about_text, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_overflow_mode(about_text, GTextOverflowModeWordWrap);
   text_layer_set_text_alignment(about_text, GTextAlignmentLeft);
-  char buffer[768];
-  snprintf(buffer, sizeof(buffer), ABOUT_TEXT, APP_VERSION);
-  text_layer_set_text(about_text, buffer);
+  text_layer_set_text(about_text, ABOUT_TEXT);
   layer_add_child(root, text_layer_get_layer(about_text));
 }
 
 static void about_unload(Window *window) {
   (void)window;
-  text_layer_destroy(about_text);
+  if (about_text) text_layer_destroy(about_text);
   about_text = NULL;
   about_window = NULL;
 }
