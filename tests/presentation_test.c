@@ -70,6 +70,20 @@ int main(void) {
   assert(strcmp(departures_empty_subtitle(true, false, true), "Loading trains...") == 0);
   assert(strcmp(departures_empty_subtitle(false, true, false), "Try again later") == 0);
 
+  DepartureRow formatted;
+  char row_title[64];
+  char row_subtitle[64];
+  strcpy(formatted.time, "09:30");
+  strcpy(formatted.destination, "Edinburgh");
+  strcpy(formatted.status, "On time");
+  strcpy(formatted.platform, "0");
+  format_departure_row(&formatted, row_title, sizeof(row_title), row_subtitle, sizeof(row_subtitle));
+  assert(strcmp(row_title, "09:30  Edinburgh") == 0);
+  assert(strcmp(row_subtitle, "On time  Plat 0") == 0);
+  formatted.platform[0] = '\0';
+  format_departure_row(&formatted, row_title, sizeof(row_title), row_subtitle, sizeof(row_subtitle));
+  assert(strcmp(row_subtitle, "On time") == 0);
+
   puts("presentation tests passed");
   return 0;
 }

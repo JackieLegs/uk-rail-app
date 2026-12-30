@@ -78,7 +78,9 @@ static MenuLayer *choice_menu;
 static TextLayer *choice_title;
 static Window *entry_window;
 static TextLayer *entry_title;
-static TextLayer *entry_value;
+static Layer *entry_canvas;
+static Window *about_window;
+static TextLayer *about_text;
 static char entry_text[24];
 static int entry_length;
 static int entry_char_index;
@@ -172,7 +174,6 @@ static void save_message(const char *command, const char *from, const char *to,
 
 static void default_settings(AppSettings *target) {
   memset(target, 0, sizeof(*target));
-  target->colours = 1;
   target->favourites_format = 2;
   target->departure_count = 10;
 }
@@ -223,12 +224,17 @@ static void clear_pinned(void) {
   persist_delete(PERSIST_PIN_KEY);
 }
 
+static void style_window(Window *window) {
+  window_set_background_color(window, GColorBlack);
+}
+
 static TextLayer *make_title(Window *window, const char *text) {
+  style_window(window);
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
   TextLayer *title = text_layer_create(GRect(4, 4, bounds.size.w - 8, 30));
-  text_layer_set_background_color(title, GColorClear);
-  text_layer_set_text_color(title, GColorBlack);
+  text_layer_set_background_color(title, GColorBlack);
+  text_layer_set_text_color(title, GColorWhite);
   text_layer_set_font(title, fonts_get_system_font(
     settings.large_text ? FONT_KEY_GOTHIC_28_BOLD : FONT_KEY_GOTHIC_24_BOLD));
   text_layer_set_text(title, text);
@@ -241,6 +247,8 @@ static MenuLayer *make_menu(Window *window, int top) {
   GRect bounds = layer_get_bounds(root);
   MenuLayer *menu = menu_layer_create(GRect(0, top, bounds.size.w, bounds.size.h - top));
   menu_layer_set_click_config_onto_window(menu, window);
+  menu_layer_set_normal_colors(menu, GColorBlack, GColorWhite);
+  menu_layer_set_highlight_colors(menu, GColorWhite, GColorBlack);
   layer_add_child(root, menu_layer_get_layer(menu));
   return menu;
 }
@@ -260,7 +268,11 @@ static void draw_menu_row(GContext *ctx, const Layer *cell, const char *title,
   }
   GRect bounds = layer_get_bounds(cell);
   int half = bounds.size.h / 2;
-  GColor text_color = color ? *color : GColorBlack;
+  bool highlighted = menu_cell_layer_is_highlighted(cell);
+  GColor background_color = highlighted ? GColorWhite : GColorBlack;
+  GColor text_color = color ? *color : (highlighted ? GColorBlack : GColorWhite);
+  graphics_context_set_fill_color(ctx, background_color);
+  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   graphics_context_set_text_color(ctx, text_color);
   graphics_draw_text(ctx, title,
     fonts_get_system_font(settings.large_text ? FONT_KEY_GOTHIC_28_BOLD : FONT_KEY_GOTHIC_24_BOLD),
@@ -452,12 +464,7 @@ static void departures_draw_row(GContext *ctx, const Layer *cell, MenuIndex *ind
   DepartureRow *row = &departure_rows[index->row];
   static char title[64];
   static char subtitle[128];
-  if (row->platform[0]) {
-    snprintf(title, sizeof(title), "%s  %s", row->time, row->platform);
-  } else {
-    snprintf(title, sizeof(title), "%s", row->time);
-  }
-  snprintf(subtitle, sizeof(subtitle), "%s | %s", row->destination, row->status);
+  format_departure_row(row, title, sizeof(title), subtitle, sizeof(subtitle));
   draw_menu_row(ctx, cell, title, subtitle, departure_row_color(row));
 }
 
@@ -576,10 +583,10 @@ static void parse_choice_rows(const char *text) {
 
 static const char *choice_title_text(void) {
   switch (choice_kind) {
-    case CHOICE_STATION_FROM: return "Start station";
-    case CHOICE_STATION_TO: return "End station";
-    case CHOICE_RECENT_JOURNEYS: return "Recent journeys";
-    case CHOICE_FAVOURITES: return "Favourite journeys";
+    case CHOICE_STATION_FROM: return "Set Start";
+    case CHOICE_STATION_TO: return "Set End";
+    case CHOICE_RECENT_JOURNEYS: return "Recent";
+    case CHOICE_FAVOURITES: return "Favourites";
     case CHOICE_DELETE_FAVOURITES: return "Delete favourite";
     case CHOICE_JOURNEY_INFO: return "Journey info";
     case CHOICE_ABOUT: return "About";
@@ -774,32 +781,95 @@ static void show_settings_window(void) {
   window_stack_push(settings_window, true);
 }
 
-static void set_about_row(int row, const char *title, const char *subtitle) {
-  memset(&choice_rows[row], 0, sizeof(choice_rows[row]));
-  copy_text(choice_rows[row].title, sizeof(choice_rows[row].title), title);
-  copy_text(choice_rows[row].subtitle, sizeof(choice_rows[row].subtitle), subtitle);
+static void about_load(Window *window) {
+  style_window(window);
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+  about_text = text_layer_create(GRect(8, 8, bounds.size.w - 16, bounds.size.h - 16));
+  text_layer_set_background_color(about_text, GColorBlack);
+  text_layer_set_text_color(about_text, GColorWhite);
+  text_layer_set_font(about_text, fonts_get_system_font(FONT_KEY_GOTHIC_18));
+  text_layer_set_overflow_mode(about_text, GTextOverflowModeWordWrap);
+  text_layer_set_text_alignment(about_text, GTextAlignmentLeft);
+  text_layer_set_text(about_text,
+    "UK Rail\nVersion 1.0.0\n\nLive UK train departures from\nNational Rail (Darwin / LDBWS).\n\nUses the UK Rail server by default.\nPersonal Rail Data key optional.");
+  layer_add_child(root, text_layer_get_layer(about_text));
+}
+
+static void about_unload(Window *window) {
+  (void)window;
+  text_layer_destroy(about_text);
+  about_text = NULL;
+  about_window = NULL;
 }
 
 static void show_about_window(void) {
-  choice_kind = CHOICE_ABOUT;
-  choice_count = 4;
-  set_about_row(0, "UK Rail", "Version 1.0.0");
-  set_about_row(1, "Timetable data", "National Rail Darwin / LDBWS");
-  set_about_row(2, "Station data", "davwheat/uk-railway-stations (ODbL)");
-  set_about_row(3, "Features", "Departures, Past Trains, Favourites");
-  show_choice_window();
+  if (!about_window) {
+    about_window = window_create();
+    window_set_window_handlers(about_window, (WindowHandlers) {
+      .load = about_load,
+      .unload = about_unload,
+    });
+  }
+  window_stack_push(about_window, true);
+}
+
+static void entry_draw_tile(GContext *ctx, GRect box, char character, bool active) {
+  if (active) {
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    graphics_fill_rect(ctx, box, 0, GCornerNone);
+  }
+  graphics_context_set_stroke_color(ctx, GColorWhite);
+  graphics_draw_rect(ctx, box);
+  graphics_context_set_text_color(ctx, active ? GColorBlack : GColorWhite);
+  char text[2] = {character, '\0'};
+  graphics_draw_text(ctx, text, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
+    GRect(box.origin.x, box.origin.y + 2, box.size.w, box.size.h - 2),
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
+
+static void entry_draw_hints(GContext *ctx, GRect bounds, const char *right_hint) {
+  graphics_context_set_text_color(ctx, GColorWhite);
+  GFont hint_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  graphics_draw_text(ctx, "UP/DOWN", hint_font,
+    GRect(4, bounds.size.h - 18, bounds.size.w / 2 - 8, 14),
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  graphics_draw_text(ctx, right_hint, hint_font,
+    GRect(bounds.size.w / 2, bounds.size.h - 18, bounds.size.w / 2 - 4, 14),
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+}
+
+static void entry_canvas_update(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+  if (entry_crs_mode) {
+    const int tile = 28;
+    const int gap = 8;
+    const int total = 3 * tile + 2 * gap;
+    const int x = (bounds.size.w - total) / 2;
+    const int y = (bounds.size.h - 48) / 2;
+    for (int i = 0; i < 3; i++) {
+      char character = '_';
+      if (i < entry_length) character = entry_text[i];
+      else if (i == entry_length) character = ENTRY_CHARSET[entry_char_index];
+      entry_draw_tile(ctx, GRect(x + i * (tile + gap), y, tile, tile), character,
+        i == entry_length);
+    }
+    entry_draw_hints(ctx, bounds, "SELECT next");
+  } else {
+    char display[24];
+    copy_text(display, sizeof(display), entry_text[0] ? entry_text : "_");
+    graphics_context_set_text_color(ctx, GColorWhite);
+    graphics_draw_text(ctx, display, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD),
+      GRect(4, bounds.size.h / 2 - 20, bounds.size.w - 8, 34),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    entry_draw_hints(ctx, bounds, "SELECT add");
+  }
 }
 
 static void entry_update(void) {
-  if (!entry_value) return;
-  static char display[64];
-  if (ENTRY_CHARSET[entry_char_index] == ' ') {
-    snprintf(display, sizeof(display), "%s [space]", entry_text[0] ? entry_text : "_");
-  } else {
-    snprintf(display, sizeof(display), "%s [%c]", entry_text[0] ? entry_text : "_",
-      ENTRY_CHARSET[entry_char_index]);
-  }
-  text_layer_set_text(entry_value, display);
+  if (entry_canvas) layer_mark_dirty(entry_canvas);
 }
 
 static void entry_submit(void) {
@@ -868,26 +938,23 @@ static void entry_click_config(void *context) {
 }
 
 static void entry_load(Window *window) {
-  const char *title = entry_crs_mode ?
-    (entry_target == 0 ? "Start CRS (3 chars)" : "End CRS (3 chars)") :
-    (entry_target == 0 ? "Search start station" : "Search end station");
+  const char *title = entry_crs_mode ? "Station code" : "Search station";
   entry_title = make_title(window, title);
+  text_layer_set_text_alignment(entry_title, GTextAlignmentCenter);
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  entry_value = text_layer_create(GRect(4, 42, bounds.size.w - 8, 42));
-  text_layer_set_background_color(entry_value, GColorClear);
-  text_layer_set_text_color(entry_value, GColorBlack);
-  text_layer_set_font(entry_value, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-  layer_add_child(root, text_layer_get_layer(entry_value));
+  entry_canvas = layer_create(GRect(0, 36, bounds.size.w, bounds.size.h - 36));
+  layer_set_update_proc(entry_canvas, entry_canvas_update);
+  layer_add_child(root, entry_canvas);
   entry_update();
 }
 
 static void entry_unload(Window *window) {
   (void)window;
   text_layer_destroy(entry_title);
-  text_layer_destroy(entry_value);
+  layer_destroy(entry_canvas);
   entry_title = NULL;
-  entry_value = NULL;
+  entry_canvas = NULL;
   entry_window = NULL;
 }
 
@@ -1260,6 +1327,7 @@ static void app_deinit(void) {
   if (pinned_window) window_destroy(pinned_window);
   if (choice_window) window_destroy(choice_window);
   if (entry_window) window_destroy(entry_window);
+  if (about_window) window_destroy(about_window);
 }
 
 int main(void) {

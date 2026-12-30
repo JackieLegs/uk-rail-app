@@ -154,9 +154,9 @@ function sendNotice(text) {
 
 function stationChoices(kind, list) {
   var rows = [
-    choiceRow('Nearest station', 'Use GPS', '__nearest', '', '', ''),
-    choiceRow('Search by name', 'Offline station lookup', '__search', '', '', ''),
-    choiceRow('Enter CRS code', 'Three characters', '__crs', '', '', '')
+    choiceRow('Nearest GPS', 'Use My Location', '__nearest', '', '', ''),
+    choiceRow('Enter Code', '3 Letter CRS Code', '__crs', '', '', ''),
+    choiceRow('Search by Name', 'Station Name', '__search', '', '', '')
   ];
   (list || []).forEach(function (station) {
     var subtitle = station.crs;

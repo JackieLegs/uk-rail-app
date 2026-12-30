@@ -221,12 +221,15 @@ test('watch station selection resolves names and provides station choices', () =
   const choices = h.sent.find(message => message.Command === 'choices');
   assert.ok(choices);
   assert.equal(choices.ArgSeq, 1);
-  assert.match(choices.Rows, /Nearest station/);
+  const stationRows = choices.Rows.split('\n');
+  assert.match(stationRows[0], /Nearest GPS/);
+  assert.match(stationRows[1], /Enter Code/);
+  assert.match(stationRows[2], /Search by Name/);
+  assert.equal(stationRows[0].split('\t')[2], '__nearest');
+  assert.equal(stationRows[1].split('\t')[2], '__crs');
+  assert.equal(stationRows[2].split('\t')[2], '__search');
   assert.match(choices.Rows, /London Paddington/);
   assert.ok(choices.Rows.split('\n').every(row => row.split('\t').length === 6));
-  assert.match(choices.Rows, /__nearest/);
-  assert.match(choices.Rows, /__search/);
-  assert.match(choices.Rows, /__crs/);
 
   h.handlers.appmessage({ payload: { Command: 'search', ArgIndex: 1, ArgName: 'bond' } });
   const search = h.sent.filter(message => message.Command === 'choices').pop();

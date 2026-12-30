@@ -8,6 +8,8 @@ UK Rail is a Pebble watchapp for UK train journeys. It shows direct departures f
 - Browse configurable direct services (5, 8, 10, 15, or 20) in the next two hours, including times, status, destination, and platform.
 - Open a service to see its departure and arrival times at the selected stations.
 - Use **Search** to list available trains for the current route.
+- High-contrast black-and-white list UI with inverted selection, matching the original UK Rail app.
+- Station code entry uses three letter tiles with button hints.
 - Use Past Trains to select trains that have already departed and open their details.
 - Reload recent or favourite journeys from the watch, swap direction, and save or delete favourites.
 - Check Journey Info for route details, delays, and disruption messages.
@@ -36,7 +38,7 @@ npm install
 pebble build
 ```
 
-The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the `emery` target used by the Pebble Time 2.
+The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the `basalt`, `chalk`, `diorite`, and `emery` targets; `emery` is the Pebble Time 2.
 
 ## Configure and use
 

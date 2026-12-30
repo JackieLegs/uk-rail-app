@@ -118,6 +118,16 @@ int settings_next_value(int setting, int value) {
   }
 }
 
+void format_departure_row(const DepartureRow *row, char *title, size_t title_size,
+                          char *subtitle, size_t subtitle_size) {
+  snprintf(title, title_size, "%s  %s", row->time, row->destination);
+  if (row->platform[0]) {
+    snprintf(subtitle, subtitle_size, "%s  Plat %s", row->status, row->platform);
+  } else {
+    snprintf(subtitle, subtitle_size, "%s", row->status);
+  }
+}
+
 const char *departures_empty_subtitle(bool route_set, bool tracker, bool loading) {
   if (tracker) return "Try again later";
   if (!route_set) return "Choose a route first";
