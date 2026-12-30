@@ -144,8 +144,8 @@ function choiceRow(title, subtitle, code, code2, name, name2) {
   return [field(title), field(subtitle), field(code), field(code2), field(name), field(name2)].join('\t');
 }
 
-function sendChoices(kind, rows) {
-  send({ Command: 'choices', ArgSeq: kind, Rows: rows.slice(0, 8).join('\n') });
+function sendChoices(kind, rows, limit) {
+  send({ Command: 'choices', ArgSeq: kind, Rows: rows.slice(0, limit || 8).join('\n') });
 }
 
 function sendNotice(text) {
@@ -166,16 +166,40 @@ function stationChoices(kind, list) {
   sendChoices(kind, rows);
 }
 
-function journeyChoices(kind, list) {
-  var rows = (list || []).map(function (journey) {
+function journeyChoices(kind, list, favFormat, from, to) {
+  var format = Number(favFormat);
+  if (format !== 0 && format !== 1 && format !== 2) format = 2;
+  list = list || [];
+  from = String(from || '').toUpperCase();
+  to = String(to || '').toUpperCase();
+  var rows = [];
+  list.slice(0, 8).forEach(function (journey) {
     var fromStation = stationLogic.findStation(stations, journey.from);
     var toStation = stationLogic.findStation(stations, journey.to);
     var fromName = fromStation ? fromStation.name : (journey.fromName || journey.from);
     var toName = toStation ? toStation.name : (journey.toName || journey.to);
-    return choiceRow(journey.from + ' > ' + journey.to, fromName + ' > ' + toName,
-      journey.from, journey.to, fromName, toName);
+    var codes = journey.from + ' > ' + journey.to;
+    var names = fromName + ' > ' + toName;
+    rows.push(choiceRow(format === 0 ? names : codes, format === 2 ? names : '',
+      journey.from, journey.to, fromName, toName));
   });
-  sendChoices(kind, rows);
+  if (kind === 4) {
+    var saved = false;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].from || '').toUpperCase() === from &&
+          String(list[i].to || '').toUpperCase() === to) {
+        saved = true;
+        break;
+      }
+    }
+    if (from && to && !saved) {
+      rows.push(choiceRow('Save current journey', 'Add current route', '__save', '', '', ''));
+    }
+    if (list.length) {
+      rows.push(choiceRow('Delete favourite', 'Remove a saved route', '__delete', '', '', ''));
+    }
+  }
+  sendChoices(kind, rows, 10);
 }
 
 function servicesFrom(data) {
@@ -217,34 +241,51 @@ function cachedTrackerService(from, to, serviceId) {
   return railLogic.findService(trackerServices, serviceId);
 }
 
-function serviceStatus(service) {
+function formatTime(value, clock12) {
+  if (!clock12 || !/^\d\d:\d\d$/.test(value || '')) return value || '--:--';
+  var hour = Number(value.slice(0, 2));
+  var suffix = hour < 12 ? 'am' : 'pm';
+  hour = hour % 12;
+  if (hour === 0) hour = 12;
+  return hour + ':' + value.slice(3, 5) + suffix;
+}
+
+function departureLimit(value) {
+  var number = Number(value);
+  return number === 5 || number === 8 || number === 10 || number === 15 || number === 20 ?
+    number : MAX_DEPARTURES;
+}
+
+function serviceStatus(service, clock12) {
   if (service.isCancelled || service.etd === 'Cancelled') return 'Cancelled';
   if (trainLogic.minutesFromMidnight(service.etd) !== null && service.etd !== service.std) {
-    return 'Exp ' + service.etd;
+    return 'Exp ' + formatTime(service.etd, clock12);
   }
-  if (service.etd && service.etd !== 'On time') return service.etd;
+  if (service.etd && service.etd !== 'On time') return formatTime(service.etd, clock12);
   return 'On time';
 }
 
-function timeStatus(info) {
+function timeStatus(info, clock12) {
   if (info.cancelled || info.expected === 'Cancelled') return 'Cancelled';
-  if (info.expected && info.scheduled && info.expected !== info.scheduled) return 'Exp ' + info.expected;
+  if (info.expected && info.scheduled && info.expected !== info.scheduled) {
+    return 'Exp ' + formatTime(info.expected, clock12);
+  }
   return 'On time';
 }
 
-function departureRows(services, to) {
-  return services.slice(0, MAX_DEPARTURES).map(function (service) {
+function departureRows(services, to, limit, clock12) {
+  return services.slice(0, departureLimit(limit)).map(function (service) {
     return [
-      field(service.std || '--:--'),
+      field(formatTime(service.std, clock12)),
       field(locationName(service.destination) || to),
-      field(serviceStatus(service)),
+      field(serviceStatus(service, clock12)),
       field(service.serviceID || ''),
       field(service.platform || '')
     ].join('\t');
   });
 }
 
-function getDepartures(from, to) {
+function getDepartures(from, to, sortExpected, clock12, count) {
   from = String(from || '').toUpperCase();
   to = String(to || '').toUpperCase();
   if (!from || !to) {
@@ -261,8 +302,10 @@ function getDepartures(from, to) {
     var services = servicesFrom(data).filter(function (service) {
       return railLogic.reachesDestination(service, to);
     }).sort(function (a, b) {
-      var aTime = trainLogic.minutesUntil(a.std, now);
-      var bTime = trainLogic.minutesUntil(b.std, now);
+      var aValue = sortExpected && trainLogic.minutesFromMidnight(a.etd) !== null ? a.etd : a.std;
+      var bValue = sortExpected && trainLogic.minutesFromMidnight(b.etd) !== null ? b.etd : b.std;
+      var aTime = trainLogic.minutesUntil(aValue, now);
+      var bTime = trainLogic.minutesUntil(bValue, now);
       if (aTime === null) aTime = 100000;
       if (bTime === null) bTime = 100000;
       return aTime - bTime;
@@ -272,12 +315,12 @@ function getDepartures(from, to) {
       sendError('No direct trains in the next 2 hrs');
       return;
     }
-    var rows = departureRows(services, to);
+    var rows = departureRows(services, to, count, clock12);
     send({ Command: 'departures', Rows: rows.join('\n') });
   });
 }
 
-function getJourneyStatus(from, to) {
+function getJourneyStatus(from, to, clock12, count) {
   from = String(from || '').toUpperCase();
   to = String(to || '').toUpperCase();
   if (!from || !to) {
@@ -307,7 +350,7 @@ function getJourneyStatus(from, to) {
     send({
       Command: 'departures',
       ArgSeq: 1,
-      Rows: departureRows(services, to).join('\n')
+      Rows: departureRows(services, to, count, clock12).join('\n')
     });
   });
 }
@@ -361,7 +404,7 @@ function fetchTrackerService(from, to, serviceId, callback) {
   });
 }
 
-function sendTrain(command, service, from, to) {
+function sendTrain(command, service, from, to, clock12) {
   var summary = trainLogic.serviceSummary(service, from, to, nowMinutes());
   if (!summary) {
     sendError('Train is no longer available');
@@ -379,12 +422,12 @@ function sendTrain(command, service, from, to) {
     Platform: summary.platform,
     DepPlatform: summary.departurePlatform,
     ArrPlatform: summary.arrivalPlatform,
-    DepSched: summary.departure.scheduled,
-    DepExpected: summary.departure.expected,
-    DepStatus: timeStatus(summary.departure),
-    ArrSched: summary.arrival.scheduled,
-    ArrExpected: summary.arrival.expected,
-    ArrStatus: timeStatus(summary.arrival)
+    DepSched: formatTime(summary.departure.scheduled, clock12),
+    DepExpected: formatTime(summary.departure.expected, clock12),
+    DepStatus: timeStatus(summary.departure, clock12),
+    ArrSched: formatTime(summary.arrival.scheduled, clock12),
+    ArrExpected: formatTime(summary.arrival.expected, clock12),
+    ArrStatus: timeStatus(summary.arrival, clock12)
   };
   if (summary.carriages !== null) message.Carriages = summary.carriages;
   if (summary.departure.minutesUntil !== null) message.DepCountdown = summary.departure.minutesUntil;
@@ -415,7 +458,7 @@ function checkReminders(summary) {
   });
 }
 
-function pinService(from, to, serviceId, command) {
+function pinService(from, to, serviceId, command, clock12) {
   fetchService(from, to, serviceId, function (error, service) {
     if (error) {
       sendError(error);
@@ -446,7 +489,7 @@ function pinService(from, to, serviceId, command) {
     if (!isRefresh && previousPin && previousPin.id) deleteTimeline(previousPin);
     pinStore.savePin(localStorage, savedSummary);
     syncTimeline(savedSummary);
-    sendTrain('pinned', service, from, to);
+    sendTrain('pinned', service, from, to, clock12);
     checkReminders(summary);
   });
 }
@@ -501,33 +544,89 @@ function journeySelected(payload) {
     toStation ? toStation.name : to);
 }
 
+function clipText(value, length) {
+  value = String(value || '');
+  return value.length > length ? value.slice(0, length - 3) + '...' : value;
+}
+
+function getJourneyInfo(from, to) {
+  from = String(from || '').toUpperCase();
+  to = String(to || '').toUpperCase();
+  if (!from || !to) {
+    sendError('Set start and end stations first');
+    return;
+  }
+  fetchBoard(railLogic.boardPath(from, to, false), function (error, data) {
+    if (error) {
+      sendError(error);
+      return;
+    }
+    var fromStation = stationLogic.findStation(stations, from);
+    var toStation = stationLogic.findStation(stations, to);
+    var rows = [];
+    var pinned = pinStore.loadPin(localStorage);
+    if (pinned) {
+      rows.push(choiceRow('Pinned train', pinned.destination || pinned.id || 'View pinned service',
+        '__pinned', '', '', ''));
+    }
+    rows.push(
+      choiceRow('Route', (fromStation ? fromStation.name : from) + ' > ' +
+        (toStation ? toStation.name : to), '', '', '', '')
+    );
+    if (data && data.areServicesAvailable === false) {
+      rows.push(choiceRow('Service status', 'Services are unavailable', '', '', '', ''));
+    }
+    var messages = railLogic.disruptionMessages(data);
+    if (!messages.length) {
+      rows.push(choiceRow('Delays and disruption', 'No reports for this route', '', '', '', ''));
+    } else {
+      messages.slice(0, 5).forEach(function (text, index) {
+        rows.push(choiceRow('Service update ' + (index + 1), clipText(text, 90), '', '', '', ''));
+      });
+    }
+    sendChoices(19, rows);
+  });
+}
+
 Pebble.addEventListener('appmessage', function (event) {
   var payload = event.payload || {};
   var from = String(payload.ArgFrom || '').toUpperCase();
   var to = String(payload.ArgTo || '').toUpperCase();
   var serviceId = payload.ServiceId || '';
+  var settings = getSettings();
+  var clock12 = payload.Clock12 === undefined || payload.Clock12 === null || payload.Clock12 === '' ?
+    !!settings.Clock12 : !!Number(payload.Clock12);
+  var sortExpected = payload.SortEtd === undefined || payload.SortEtd === null || payload.SortEtd === '' ?
+    !!settings.SortEtd : !!Number(payload.SortEtd);
+  var departureCount = payload.DepCount === undefined || payload.DepCount === null || payload.DepCount === '' ?
+    settings.DepCount : payload.DepCount;
+  var favouriteFormat = payload.FavCrs === undefined || payload.FavCrs === null || payload.FavCrs === '' ?
+    settings.FavCrs : payload.FavCrs;
   switch (payload.Command) {
     case 'departures':
-      getDepartures(from, to);
+      getDepartures(from, to, sortExpected, clock12, departureCount);
       break;
     case 'journey_status':
-      getJourneyStatus(from, to);
+      getJourneyStatus(from, to, clock12, departureCount);
+      break;
+    case 'journey_info':
+      getJourneyInfo(from, to);
       break;
     case 'service_detail': {
       var detailCallback = function (error, service) {
         if (error) sendError(error);
         else if (!service) sendError('Train is no longer available');
-        else sendTrain('detail', service, from, to);
+        else sendTrain('detail', service, from, to, clock12);
       };
       if (String(payload.ArgSeq || '0') === '1') fetchTrackerService(from, to, serviceId, detailCallback);
       else fetchService(from, to, serviceId, detailCallback);
       break;
     }
     case 'pin':
-      pinService(from, to, serviceId, 'pin');
+      pinService(from, to, serviceId, 'pin', clock12);
       break;
     case 'refresh_pin':
-      pinService(from, to, serviceId, 'refresh_pin');
+      pinService(from, to, serviceId, 'refresh_pin', clock12);
       break;
     case 'unpin':
       deleteTimeline(pinStore.loadPin(localStorage));
@@ -554,10 +653,11 @@ Pebble.addEventListener('appmessage', function (event) {
       break;
     case 'list_favourites':
       journeyChoices(String(payload.ArgSeq || '4') === '5' ? 5 : 4,
-        journeyStore.favourites(localStorage));
+        journeyStore.favourites(localStorage), favouriteFormat, from, to);
       break;
     case 'save_favourite':
       sendNotice(journeyStore.addFavourite(localStorage, from, to) ? 'Favourite saved' : 'Already saved');
+      journeyChoices(4, journeyStore.favourites(localStorage), favouriteFormat, from, to);
       break;
     case 'delete_favourite':
       journeyStore.deleteFavourite(localStorage, from, to);

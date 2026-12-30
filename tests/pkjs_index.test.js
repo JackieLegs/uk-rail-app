@@ -284,3 +284,57 @@ test('watch recent journeys can be listed for reload', () => {
   assert.match(choices.Rows, /PAD/);
   assert.match(choices.Rows, /ABW/);
 });
+
+test('departure settings control result count, expected-time ordering, and clock format', () => {
+  const expectedTimes = ['10:00', '08:00', '11:00', '07:00', '12:00', '06:00'];
+  const services = expectedTimes.map((etd, index) => {
+    const item = JSON.parse(JSON.stringify(service));
+    item.serviceID = 's' + index;
+    item.std = '09:00';
+    item.etd = etd;
+    return item;
+  });
+  const h = harness([{ status: 200, data: { trainServices: services } }]);
+  h.handlers.appmessage({
+    payload: { Command: 'departures', ArgFrom: 'PAD', ArgTo: 'ABW', DepCount: 5, SortEtd: 1, Clock12: 1 }
+  });
+  const list = h.sent.find(message => message.Command === 'departures');
+  const rows = list.Rows.split('\n');
+  assert.equal(rows.length, 5);
+  assert.match(rows[0], /s5/);
+  assert.match(rows[0], /9:00am/);
+  assert.match(rows[0], /Exp 6:00am/);
+});
+
+test('favourite display setting supports name, CRS, and combined formats', () => {
+  const h = harness();
+  h.handlers.appmessage({ payload: { Command: 'save_favourite', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+  h.handlers.appmessage({ payload: { Command: 'list_favourites', ArgSeq: 4, FavCrs: 0 } });
+  let choices = h.sent.filter(message => message.Command === 'choices').pop();
+  assert.equal(choices.Rows.split('\n')[0].split('\t')[0], 'London Paddington > Abbey Wood');
+
+  h.handlers.appmessage({ payload: { Command: 'list_favourites', ArgSeq: 4, FavCrs: 1 } });
+  choices = h.sent.filter(message => message.Command === 'choices').pop();
+  assert.equal(choices.Rows.split('\n')[0].split('\t')[0], 'PAD > ABW');
+
+  h.handlers.appmessage({ payload: { Command: 'list_favourites', ArgSeq: 4, FavCrs: 2 } });
+  choices = h.sent.filter(message => message.Command === 'choices').pop();
+  const combined = choices.Rows.split('\n')[0].split('\t');
+  assert.equal(combined[0], 'PAD > ABW');
+  assert.equal(combined[1], 'London Paddington > Abbey Wood');
+});
+
+test('journey info returns readable disruption messages', () => {
+  const data = {
+    trainServices: [service],
+    areServicesAvailable: true,
+    nrccMessages: { message: [{ Value: '<b>Unexpected delay</b>' }] }
+  };
+  const h = harness([{ status: 200, data }]);
+  h.handlers.appmessage({ payload: { Command: 'journey_info', ArgFrom: 'PAD', ArgTo: 'ABW' } });
+  const info = h.sent.find(message => message.Command === 'choices');
+  assert.ok(info);
+  assert.equal(info.ArgSeq, 19);
+  assert.match(info.Rows, /Unexpected delay/);
+  assert.doesNotMatch(info.Rows, /<b>/);
+});

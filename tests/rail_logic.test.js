@@ -49,3 +49,14 @@ test('hasDeparted identifies services that have already left', () => {
   assert.equal(rail.hasDeparted({ std: '00:10' }, 23 * 60 + 45), true);
   assert.equal(rail.hasDeparted({ std: 'not-a-time' }, 9 * 60), false);
 });
+
+test('disruptionMessages extracts readable National Rail notices', () => {
+  const rail = loadRail();
+  assert.deepEqual(rail.disruptionMessages({
+    nrccMessages: { message: [{ Value: '<b>Unexpected</b> delay<br/>at PAD' }] }
+  }), ['Unexpected delay at PAD']);
+  assert.deepEqual(rail.disruptionMessages({
+    nrccMessages: { message: { Value: 'A & B' } }
+  }), ['A & B']);
+  assert.deepEqual(rail.disruptionMessages({ nrccMessages: null }), []);
+});

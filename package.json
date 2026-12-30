@@ -64,7 +64,11 @@
       "Reminders",
       "DataSource",
       "ApiKey",
-      "ApiBase"
+      "ApiBase",
+      "SortEtd",
+      "Clock12",
+      "DepCount",
+      "FavCrs"
     ],
     "resources": {
       "media": []

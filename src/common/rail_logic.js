@@ -31,6 +31,39 @@ function reachesDestination(service, to) {
   return points.length === 0;
 }
 
+function stripHtml(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function disruptionMessageText(value) {
+  if (typeof value === 'string') return stripHtml(value);
+  if (!value) return '';
+  return stripHtml(value.Value || value.value || value.text || value.$text || '');
+}
+
+function disruptionMessages(data) {
+  var messages = data && data.nrccMessages;
+  var list = messages && messages.message;
+  if (!list) return [];
+  if (!Array.isArray(list)) list = [list];
+  var result = [];
+  list.forEach(function (item) {
+    var text = disruptionMessageText(item);
+    if (text) result.push(text);
+  });
+  return result;
+}
+
 function hasDeparted(service, now) {
   var target = trainLogic.minutesFromMidnight(service && service.std);
   if (target === null || typeof now !== 'number' || now < 0) return false;
@@ -43,5 +76,6 @@ module.exports = {
   boardPath: boardPath,
   findService: findService,
   reachesDestination: reachesDestination,
-  hasDeparted: hasDeparted
+  hasDeparted: hasDeparted,
+  disruptionMessages: disruptionMessages
 };

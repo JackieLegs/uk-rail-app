@@ -74,6 +74,50 @@ static bool parse_hhmm(const char *value, int *minutes) {
   return true;
 }
 
+const char *settings_value_text(int setting, int value) {
+  static char result[24];
+  switch (setting) {
+    case SETTINGS_LARGE_TEXT:
+    case SETTINGS_COLOURS:
+      return value ? "On" : "Off";
+    case SETTINGS_SORT:
+      return value ? "Expected time" : "Scheduled time";
+    case SETTINGS_FAVOURITES:
+      if (value == 0) return "Name";
+      if (value == 1) return "CRS";
+      return "CRS + name";
+    case SETTINGS_CLOCK:
+      return value ? "12 hour (am/pm)" : "24 hour";
+    case SETTINGS_DEPARTURES:
+      snprintf(result, sizeof(result), "%d services", value);
+      return result;
+    default:
+      return "";
+  }
+}
+
+int settings_next_value(int setting, int value) {
+  switch (setting) {
+    case SETTINGS_LARGE_TEXT:
+    case SETTINGS_COLOURS:
+    case SETTINGS_SORT:
+    case SETTINGS_CLOCK:
+      return value ? 0 : 1;
+    case SETTINGS_FAVOURITES:
+      return (value + 1) % 3;
+    case SETTINGS_DEPARTURES: {
+      const int counts[] = {5, 8, 10, 15, 20};
+      int index = 2;
+      for (int i = 0; i < 5; i++) {
+        if (counts[i] == value) index = i;
+      }
+      return counts[(index + 1) % 5];
+    }
+    default:
+      return value;
+  }
+}
+
 int minutes_until_c(const char *value, int now_minutes) {
   int target;
   if (now_minutes < 0 || !parse_hhmm(value, &target)) return DUE_UNKNOWN;

@@ -56,6 +56,15 @@ int main(void) {
   assert(minutes_until_c("23:55", 5) == -10);
   assert(minutes_until_c("not-a-time", 600) == DUE_UNKNOWN);
 
+  assert(strcmp(settings_value_text(SETTINGS_LARGE_TEXT, 1), "On") == 0);
+  assert(strcmp(settings_value_text(SETTINGS_SORT, 1), "Expected time") == 0);
+  assert(strcmp(settings_value_text(SETTINGS_FAVOURITES, 2), "CRS + name") == 0);
+  assert(strcmp(settings_value_text(SETTINGS_CLOCK, 1), "12 hour (am/pm)") == 0);
+  assert(strcmp(settings_value_text(SETTINGS_DEPARTURES, 15), "15 services") == 0);
+  assert(settings_next_value(SETTINGS_DEPARTURES, 20) == 5);
+  assert(settings_next_value(SETTINGS_CLOCK, 1) == 0);
+  assert(settings_next_value(SETTINGS_LARGE_TEXT, 0) == 1);
+
   puts("presentation tests passed");
   return 0;
 }

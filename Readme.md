@@ -5,10 +5,11 @@ UK Rail Pin is a Pebble watchapp for UK train journeys. It shows direct departur
 ## Features
 
 - Set a start and end station in phone settings or directly on the watch using recent stations, GPS, name search, or CRS entry.
-- Browse up to 10 direct services in the next two hours, including times, status, destination, and platform.
+- Browse configurable direct services (5, 8, 10, 15, or 20) in the next two hours, including times, status, destination, and platform.
 - Open a service to see its departure and arrival times at the selected stations.
-- Use Journey Tracker to select trains that have already departed and open their details.
+- Use Past Trains to select trains that have already departed and open their details.
 - Reload recent or favourite journeys from the watch, swap direction, and save or delete favourites.
+- Check Journey Info for route details, delays, and disruption messages.
 - Pin one train and view countdowns on the watch.
 - See carriage counts when National Rail supplies the train formation.
 - Get an alert if a pinned train changes platform at the start or end station.
@@ -41,11 +42,22 @@ The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the 
 1. Open the UK Rail Pin settings in the Pebble phone app.
 2. Enter the start and end station CRS codes, for example `PAD` for London Paddington and `ABW` for Abbey Wood. Station names are optional.
 3. Choose **UK Rail (no account needed)** or **Personal Rail Data key**. For the personal option, enter your Rail Data Marketplace consumer key and, if needed, a custom API base URL.
-4. Save the settings, or use the watch's **Start station** and **End station** menu items to choose stations directly.
-5. Choose **Departures** for upcoming trains or **Journey tracker** for departed trains.
-6. Select a service to view its details, then choose **Pin this train** to keep it in the pinned-train view.
+4. Save the settings, or use the watch's **Start Station** and **End Station** menu items to choose stations directly. Choosing a complete route opens upcoming departures.
+5. Use **Past Trains** for departed services or **Journey Info** for route details and disruption messages.
+6. Select a service to view its details, then choose **Pin this train** to keep it in the pinned-train view. The pinned service is also reachable from **Journey Info**.
 
-Use **Recent journeys** or **Favourite journeys** to reload a route, **Swap direction** to reverse it, and **Save current journey** to add it to favourites.
+Use **Recent** or **Favourites** to reload a route. The favourites list includes actions to save the current journey and delete a saved journey. **Swap** reverses the route.
+
+## Watch settings
+
+Open **Settings** on the watch to change:
+
+- **Large text** on/off
+- **Sort trains by** scheduled or expected time
+- **Favourites show** name, CRS, or CRS + name
+- **Clock** 24-hour or 12-hour (am/pm)
+- **Departures** shown: 5, 8, 10, 15, or 20 services
+- **Colours** on/off for status-coded departure rows
 
 Timeline entries are local pins created by the Pebble phone app for the pinned train. They use the latest expected departure and arrival times.
 

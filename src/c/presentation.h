@@ -5,6 +5,12 @@
 
 #define DUE_UNKNOWN (-2147483647 - 1)
 #define CARRIAGE_UNKNOWN (-1)
+#define SETTINGS_LARGE_TEXT 0
+#define SETTINGS_SORT 1
+#define SETTINGS_FAVOURITES 2
+#define SETTINGS_CLOCK 3
+#define SETTINGS_DEPARTURES 4
+#define SETTINGS_COLOURS 5
 
 typedef struct {
   char time[16];
@@ -27,4 +33,6 @@ void format_due(char *buffer, size_t size, int minutes, bool arrival);
 void format_carriages(char *buffer, size_t size, int carriages);
 bool departure_row_parse(char *line, DepartureRow *row);
 bool choice_row_parse(char *line, ChoiceRow *row);
+const char *settings_value_text(int setting, int value);
+int settings_next_value(int setting, int value);
 int minutes_until_c(const char *value, int now_minutes);
