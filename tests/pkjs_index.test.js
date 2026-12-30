@@ -115,7 +115,7 @@ function harness(responses) {
 test('train messages include the number of carriages in the formation', () => {
   const h = harness();
   h.handlers.appmessage({
-    payload: { Command: 'service_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+    payload: { Command: 'departure_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
   });
   const detail = h.sent.find(message => message.Command === 'detail');
   assert.ok(detail);
@@ -135,7 +135,7 @@ test('departures, detail, and pin follow one serviceID', () => {
   assert.match(departures.Rows, /wanted/);
 
   h.handlers.appmessage({
-    payload: { Command: 'service_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
+    payload: { Command: 'departure_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted' }
   });
   assert.equal(h.requests.length, 1, 'detail reuses the departures cache');
   const detail = h.sent.find(message => message.Command === 'detail');
@@ -211,13 +211,13 @@ test('pinning adds timeline entries and unpinning removes them', () => {
 test('watch station selection resolves names and provides station choices', () => {
   const h = harness();
   h.handlers.appmessage({
-    payload: { Command: 'station_selected', ArgIndex: 0, ArgFrom: 'PAD', ArgName: 'London Paddington' }
+    payload: { Command: 'resolve', ArgIndex: 0, ArgFrom: 'PAD', ArgName: 'London Paddington' }
   });
   const resolved = h.sent.find(message => message.Command === 'station_resolved');
   assert.ok(resolved);
   assert.equal(resolved.ResolvedName, 'London Paddington');
 
-  h.handlers.appmessage({ payload: { Command: 'station_choices', ArgIndex: 0 } });
+  h.handlers.appmessage({ payload: { Command: 'list_recent_stations', ArgIndex: 0 } });
   const choices = h.sent.find(message => message.Command === 'choices');
   assert.ok(choices);
   assert.equal(choices.ArgSeq, 1);
@@ -271,7 +271,7 @@ test('journey tracker lists departed trains and reuses them for details', () => 
   assert.match(list.Rows, /wanted/);
 
   h.handlers.appmessage({
-    payload: { Command: 'service_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted', ArgSeq: 1 }
+    payload: { Command: 'departure_detail', ArgFrom: 'PAD', ArgTo: 'ABW', ServiceId: 'wanted', ArgSeq: 1 }
   });
   assert.equal(h.requests.length, 1);
   assert.ok(h.sent.some(message => message.Command === 'detail' && message.ServiceId === 'wanted'));

@@ -4,25 +4,19 @@
 #include <string.h>
 
 void format_due(char *buffer, size_t size, int minutes, bool arrival) {
+  (void)arrival;
   if (minutes == DUE_UNKNOWN) {
-    snprintf(buffer, size, "Time unknown");
-  } else if (minutes == 0) {
-    snprintf(buffer, size, "Due now");
-  } else if (minutes > 0) {
-    snprintf(buffer, size, "Due in %d min", minutes);
+    snprintf(buffer, size, "--");
   } else {
-    int past = -minutes;
-    snprintf(buffer, size, "%s %d min ago", arrival ? "Arrived" : "Departed", past);
+    snprintf(buffer, size, "%d", minutes);
   }
 }
 
 void format_carriages(char *buffer, size_t size, int carriages) {
   if (carriages == CARRIAGE_UNKNOWN) {
-    snprintf(buffer, size, "Carriage count unavailable");
-  } else if (carriages == 1) {
-    snprintf(buffer, size, "1 carriage");
+    snprintf(buffer, size, "--");
   } else {
-    snprintf(buffer, size, "%d carriages", carriages);
+    snprintf(buffer, size, "%d", carriages);
   }
 }
 
@@ -129,10 +123,10 @@ void format_departure_row(const DepartureRow *row, char *title, size_t title_siz
 }
 
 const char *departures_empty_subtitle(bool route_set, bool tracker, bool loading) {
-  if (tracker) return "Try again later";
-  if (!route_set) return "Choose a route first";
-  if (loading) return "Loading trains...";
-  return "No trains match this route";
+  (void)tracker;
+  if (!route_set) return "Set a start station";
+  if (loading) return "Loading...";
+  return "No trains found";
 }
 
 int minutes_until_c(const char *value, int now_minutes) {

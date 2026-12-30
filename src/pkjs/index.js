@@ -432,6 +432,10 @@ function sendTrain(command, service, from, to, clock12) {
   if (summary.carriages !== null) message.Carriages = summary.carriages;
   if (summary.departure.minutesUntil !== null) message.DepCountdown = summary.departure.minutesUntil;
   if (summary.arrival.minutesUntil !== null) message.ArrCountdown = summary.arrival.minutesUntil;
+  // [recon] the watch distinguishes the pinned view from the detail view via the
+  // Pinned tuple (the binary's messageKeys include "Pinned"); the original may
+  // have used a different signal.
+  if (command === 'pinned') message.Pinned = 1;
   send(message);
   return summary;
 }
@@ -612,7 +616,7 @@ Pebble.addEventListener('appmessage', function (event) {
     case 'journey_info':
       getJourneyInfo(from, to);
       break;
-    case 'service_detail': {
+    case 'departure_detail': {   // binary-attested (repo called it 'service_detail')
       var detailCallback = function (error, service) {
         if (error) sendError(error);
         else if (!service) sendError('Train is no longer available');
@@ -622,6 +626,9 @@ Pebble.addEventListener('appmessage', function (event) {
       else fetchService(from, to, serviceId, detailCallback);
       break;
     }
+    // [recon] pin/unpin/refresh_pin are NOT attested in the binary's string
+    // table; kept so the pinning feature works. The original likely drove
+    // pinning phone-side (Pinned tuple pushed to the watch).
     case 'pin':
       pinService(from, to, serviceId, 'pin', clock12);
       break;
@@ -633,12 +640,23 @@ Pebble.addEventListener('appmessage', function (event) {
       pinStore.clearPin(localStorage);
       send({ Command: 'unpinned' });
       break;
-    case 'station_choices':
+    case 'list_recent_stations':   // binary-attested (repo: 'station_choices')
       stationChoices(targetIndex(payload) + 1, journeyStore.recentStations(localStorage));
       break;
-    case 'station_selected':
+    case 'resolve':   // binary-attested (repo: 'station_selected')
       stationSelected(payload);
       break;
+    case 'recent_station_add': {   // binary-attested
+      var code = String(payload.ArgFrom || '').toUpperCase();
+      if (code) journeyStore.addRecentStation(localStorage, { crs: code, name: payload.ArgName || code });
+      break;
+    }
+    case 'move_favourite': {   // binary-attested
+      journeyStore.deleteFavourite(localStorage, from, to);
+      journeyStore.addFavourite(localStorage, from, to);
+      journeyChoices(4, journeyStore.favourites(localStorage), favouriteFormat, from, to);
+      break;
+    }
     case 'nearest':
       nearestStations(payload);
       break;

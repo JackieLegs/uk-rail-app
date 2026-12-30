@@ -6,12 +6,14 @@
 
 #include "presentation.h"
 
-#define MAX_DEPARTURES 10
+#define MAX_DEPARTURES 20
 #define MAX_ROWS_TEXT 1800
 #define MAX_CHOICE_ROWS_TEXT 2800
 #define PERSIST_ROUTE_KEY 1
 #define PERSIST_PIN_KEY 2
 #define PERSIST_SETTINGS_KEY 3
+#define APP_VERSION "1.0.0"
+#define MSG_QUEUE_SLOTS 16
 #define MAX_CHOICES 10
 #define CHOICE_STATION_FROM 1
 #define CHOICE_STATION_TO 2
@@ -59,6 +61,25 @@ typedef struct {
   char arr_status[24];
   int arr_minutes;
 } TrainData;
+
+typedef struct {
+  char command[24];
+  char from[8];
+  char to[8];
+  char service_id[48];
+  char arg_name[48];
+  int32_t index;
+  int32_t seq;
+  bool has_from;
+  bool has_to;
+  bool has_service;
+  bool has_arg_name;
+} QueuedMessage;
+
+static QueuedMessage out_queue[MSG_QUEUE_SLOTS];
+static int queue_head;
+static int queue_count;
+static bool outbox_busy;
 
 static RouteData route;
 static AppSettings settings;
@@ -149,22 +170,74 @@ static void copy_tuple_text(char *destination, size_t size, DictionaryIterator *
   copy_text(destination, size, tuple_text(iter, key));
 }
 
-static void save_message_ex(const char *command, const char *from, const char *to,
-                            const char *service_id, int index, const char *arg_name, int seq) {
+static void queue_msg_ex(const char *command, const char *from, const char *to,
+                         const char *service_id, const char *arg_name,
+                         int index, int seq) {
+  if (!command) return;
+  if (queue_count >= MSG_QUEUE_SLOTS) {
+    queue_head = (queue_head + 1) % MSG_QUEUE_SLOTS;
+    queue_count--;
+  }
+  int slot = (queue_head + queue_count) % MSG_QUEUE_SLOTS;
+  QueuedMessage *message = &out_queue[slot];
+  memset(message, 0, sizeof(*message));
+  copy_text(message->command, sizeof(message->command), command);
+  message->index = index;
+  message->seq = seq;
+  if (from && from[0]) {
+    copy_text(message->from, sizeof(message->from), from);
+    message->has_from = true;
+  }
+  if (to && to[0]) {
+    copy_text(message->to, sizeof(message->to), to);
+    message->has_to = true;
+  }
+  if (service_id && service_id[0]) {
+    copy_text(message->service_id, sizeof(message->service_id), service_id);
+    message->has_service = true;
+  }
+  if (arg_name && arg_name[0]) {
+    copy_text(message->arg_name, sizeof(message->arg_name), arg_name);
+    message->has_arg_name = true;
+  }
+  queue_count++;
+}
+
+static void send_next_message(void) {
+  if (outbox_busy || queue_count == 0) return;
   DictionaryIterator *iter = NULL;
   if (app_message_outbox_begin(&iter) != APP_MSG_OK) return;
-  dict_write_cstring(iter, MESSAGE_KEY_Command, command);
-  if (from) dict_write_cstring(iter, MESSAGE_KEY_ArgFrom, from);
-  if (to) dict_write_cstring(iter, MESSAGE_KEY_ArgTo, to);
-  if (service_id) dict_write_cstring(iter, MESSAGE_KEY_ServiceId, service_id);
-  if (index >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgIndex, index);
-  if (arg_name) dict_write_cstring(iter, MESSAGE_KEY_ArgName, arg_name);
-  if (seq >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgSeq, seq);
+  outbox_busy = true;
+  QueuedMessage *message = &out_queue[queue_head];
+  dict_write_cstring(iter, MESSAGE_KEY_Command, message->command);
+  if (message->has_from) dict_write_cstring(iter, MESSAGE_KEY_ArgFrom, message->from);
+  if (message->has_to) dict_write_cstring(iter, MESSAGE_KEY_ArgTo, message->to);
+  if (message->has_service) dict_write_cstring(iter, MESSAGE_KEY_ServiceId, message->service_id);
+  if (message->has_arg_name) dict_write_cstring(iter, MESSAGE_KEY_ArgName, message->arg_name);
+  if (message->index >= 0) dict_write_int32(iter, MESSAGE_KEY_ArgIndex, message->index);
+  dict_write_int32(iter, MESSAGE_KEY_ArgSeq, message->seq);
   dict_write_int32(iter, MESSAGE_KEY_SortEtd, settings.sort_expected);
   dict_write_int32(iter, MESSAGE_KEY_Clock12, settings.clock12);
   dict_write_int32(iter, MESSAGE_KEY_DepCount, settings.departure_count);
   dict_write_int32(iter, MESSAGE_KEY_FavCrs, settings.favourites_format);
-  app_message_outbox_send();
+  if (app_message_outbox_send() != APP_MSG_OK) outbox_busy = false;
+}
+
+static void outbox_sent_handler(DictionaryIterator *iterator, void *context) {
+  (void)iterator;
+  (void)context;
+  outbox_busy = false;
+  if (queue_count > 0) {
+    queue_head = (queue_head + 1) % MSG_QUEUE_SLOTS;
+    queue_count--;
+  }
+  send_next_message();
+}
+
+static void save_message_ex(const char *command, const char *from, const char *to,
+                            const char *service_id, int index, const char *arg_name, int seq) {
+  queue_msg_ex(command, from, to, service_id, arg_name, index, seq);
+  send_next_message();
 }
 
 static void save_message(const char *command, const char *from, const char *to,
@@ -305,21 +378,29 @@ static void main_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, vo
       title = "Recent";
       subtitle = "Recent journeys";
       break;
-    case 2:
+    case 2: {
       title = "Start Station";
-      subtitle = route.from[0] ? route.from : "Choose on watch";
+      static char start_subtitle[64];
+      copy_text(start_subtitle, sizeof(start_subtitle), route.from_name[0] ? route.from_name :
+               (route.from[0] ? route.from : "Not set"));
+      subtitle = start_subtitle;
       break;
-    case 3:
+    }
+    case 3: {
       title = "End Station";
-      subtitle = route.to[0] ? route.to : "Choose on watch";
+      static char end_subtitle[64];
+      copy_text(end_subtitle, sizeof(end_subtitle), route.to_name[0] ? route.to_name :
+               (route.to[0] ? route.to : "Not set"));
+      subtitle = end_subtitle;
       break;
+    }
     case 4:
       title = "Search";
       subtitle = "Trains for this route";
       break;
     case 5:
       title = "Swap";
-      subtitle = "Exchange start and end";
+      subtitle = "Start <-> End";
       break;
     case 6:
       title = "Journey Info";
@@ -361,7 +442,7 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
       if (route.from[0] && route.to[0]) {
         show_departures_window();
       } else {
-        text_layer_set_text(main_title, "Set both stations first");
+        text_layer_set_text(main_title, "Set a start station");
         vibes_short_pulse();
       }
       break;
@@ -379,7 +460,7 @@ static void main_select(MenuLayer *menu, MenuIndex *index, void *context) {
         save_route();
         show_departures_window();
       } else {
-        text_layer_set_text(main_title, "Set both stations first");
+        text_layer_set_text(main_title, "Set a start station");
         vibes_short_pulse();
       }
       break;
@@ -455,10 +536,12 @@ static GColor *departure_row_color(const DepartureRow *row) {
 
 static void departures_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   (void)context;
+  if (departures_loading) {
+    draw_menu_row(ctx, cell, "Loading...", NULL, NULL);
+    return;
+  }
   if (departure_count == 0) {
-    draw_menu_row(ctx, cell, list_tracker ? "No departed trains" : "No departures",
-                  departures_empty_subtitle(route.from[0] && route.to[0] ? true : false,
-                    list_tracker ? true : false, departures_loading), NULL);
+    draw_menu_row(ctx, cell, "No trains found", NULL, NULL);
     return;
   }
   DepartureRow *row = &departure_rows[index->row];
@@ -474,8 +557,8 @@ static void departures_select(MenuLayer *menu, MenuIndex *index, void *context) 
   if (departure_count == 0) return;
   selected_departure = index->row;
   DepartureRow *row = &departure_rows[selected_departure];
-  text_layer_set_text(departures_title, "Loading train...");
-  save_message_ex("service_detail", route.from, route.to, row->service_id, selected_departure, NULL, list_tracker);
+  text_layer_set_text(departures_title, "Loading...");
+  save_message_ex("departure_detail", route.from, route.to, row->service_id, selected_departure, NULL, list_tracker);
 }
 
 static const MenuLayerCallbacks departures_callbacks = {
@@ -525,7 +608,7 @@ static void show_departures_mode(int tracker) {
     save_message_ex(tracker ? "journey_status" : "departures", route.from, route.to,
       NULL, -1, NULL, tracker);
   } else {
-    text_layer_set_text(departures_title, "Choose stations on the watch");
+    text_layer_set_text(departures_title, "Set a start station");
   }
 }
 
@@ -538,7 +621,7 @@ static void show_tracker_window(void) {
 }
 
 static void request_station_choices(int target) {
-  save_message_ex("station_choices", NULL, NULL, NULL, target, NULL, -1);
+  save_message_ex("list_recent_stations", NULL, NULL, NULL, target, NULL, -1);
 }
 
 static void request_journey_list(int kind) {
@@ -551,7 +634,7 @@ static void request_journey_info(void) {
   if (route.from[0] && route.to[0]) {
     save_message_ex("journey_info", route.from, route.to, NULL, -1, NULL, -1);
   } else {
-    if (main_title) text_layer_set_text(main_title, "Set both stations first");
+    if (main_title) text_layer_set_text(main_title, "Set a start station");
     vibes_short_pulse();
   }
 }
@@ -566,7 +649,7 @@ static void select_station_code(int target, const char *code, const char *name) 
   }
   save_route();
   if (main_menu) menu_layer_reload_data(main_menu);
-  save_message_ex("station_selected", code, NULL, NULL, target, name, -1);
+  save_message_ex("resolve", code, NULL, NULL, target, name, -1);
   departures_pending = route.from[0] && route.to[0];
 }
 
@@ -781,6 +864,19 @@ static void show_settings_window(void) {
   window_stack_push(settings_window, true);
 }
 
+static const char *ABOUT_TEXT =
+  "UK Rail\nVersion %s\n\n"
+  "Live UK train departures from National Rail (Darwin / LDBWS).\n\n"
+  "Works with no sign-up through the UK Trains server. You can add your own "
+  "free key from raildata.org.uk in Settings.\n\n"
+  "Departures data: National Rail Enquiries (Darwin). Provided as-is; check "
+  "before you travel.\n\n"
+  "Station data: davwheat/uk-railway-stations, ODbL.\n\n"
+  "Large-text font: Fira Sans Condensed, (c) The Mozilla Foundation, SIL Open "
+  "Font License 1.1.\n\n"
+  "Train icon by Icons8 (icons8.com).\n\n"
+  "By Ben Gill\nCo-developed with Claude (claude.ai)";
+
 static void about_load(Window *window) {
   style_window(window);
   Layer *root = window_get_root_layer(window);
@@ -788,11 +884,12 @@ static void about_load(Window *window) {
   about_text = text_layer_create(GRect(8, 8, bounds.size.w - 16, bounds.size.h - 16));
   text_layer_set_background_color(about_text, GColorBlack);
   text_layer_set_text_color(about_text, GColorWhite);
-  text_layer_set_font(about_text, fonts_get_system_font(FONT_KEY_GOTHIC_18));
+  text_layer_set_font(about_text, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_overflow_mode(about_text, GTextOverflowModeWordWrap);
   text_layer_set_text_alignment(about_text, GTextAlignmentLeft);
-  text_layer_set_text(about_text,
-    "UK Rail\nVersion 1.0.0\n\nLive UK train departures from\nNational Rail (Darwin / LDBWS).\n\nUses the UK Rail server by default.\nPersonal Rail Data key optional.");
+  char buffer[768];
+  snprintf(buffer, sizeof(buffer), ABOUT_TEXT, APP_VERSION);
+  text_layer_set_text(about_text, buffer);
   layer_add_child(root, text_layer_get_layer(about_text));
 }
 
@@ -817,26 +914,21 @@ static void show_about_window(void) {
 static void entry_draw_tile(GContext *ctx, GRect box, char character, bool active) {
   if (active) {
     graphics_context_set_fill_color(ctx, GColorWhite);
-    graphics_fill_rect(ctx, box, 0, GCornerNone);
+    graphics_fill_rect(ctx, box, 4, GCornerNone);
   }
   graphics_context_set_stroke_color(ctx, GColorWhite);
-  graphics_draw_rect(ctx, box);
+  if (!active) graphics_draw_rect(ctx, box);
   graphics_context_set_text_color(ctx, active ? GColorBlack : GColorWhite);
   char text[2] = {character, '\0'};
-  graphics_draw_text(ctx, text, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
-    GRect(box.origin.x, box.origin.y + 2, box.size.w, box.size.h - 2),
-    GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, text, fonts_get_system_font(FONT_KEY_BITHAM_42_BOLD),
+    box, GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
-static void entry_draw_hints(GContext *ctx, GRect bounds, const char *right_hint) {
+static void entry_draw_hints(GContext *ctx, GRect bounds, const char *hint) {
   graphics_context_set_text_color(ctx, GColorWhite);
-  GFont hint_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
-  graphics_draw_text(ctx, "UP/DOWN", hint_font,
-    GRect(4, bounds.size.h - 18, bounds.size.w / 2 - 8, 14),
-    GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
-  graphics_draw_text(ctx, right_hint, hint_font,
-    GRect(bounds.size.w / 2, bounds.size.h - 18, bounds.size.w / 2 - 4, 14),
-    GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  graphics_draw_text(ctx, hint, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+    GRect(4, bounds.size.h - 24, bounds.size.w - 8, 20),
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
 static void entry_canvas_update(Layer *layer, GContext *ctx) {
@@ -844,8 +936,8 @@ static void entry_canvas_update(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, GColorBlack);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   if (entry_crs_mode) {
-    const int tile = 28;
-    const int gap = 8;
+    const int tile = 36;
+    const int gap = 6;
     const int total = 3 * tile + 2 * gap;
     const int x = (bounds.size.w - total) / 2;
     const int y = (bounds.size.h - 48) / 2;
@@ -856,7 +948,7 @@ static void entry_canvas_update(Layer *layer, GContext *ctx) {
       entry_draw_tile(ctx, GRect(x + i * (tile + gap), y, tile, tile), character,
         i == entry_length);
     }
-    entry_draw_hints(ctx, bounds, "SELECT next");
+    entry_draw_hints(ctx, bounds, "UP/DOWN  SELECT next");
   } else {
     char display[24];
     copy_text(display, sizeof(display), entry_text[0] ? entry_text : "_");
@@ -864,7 +956,7 @@ static void entry_canvas_update(Layer *layer, GContext *ctx) {
     graphics_draw_text(ctx, display, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD),
       GRect(4, bounds.size.h / 2 - 20, bounds.size.w - 8, 34),
       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-    entry_draw_hints(ctx, bounds, "SELECT add");
+    entry_draw_hints(ctx, bounds, "Up/Down, then Select");
   }
 }
 
@@ -938,7 +1030,7 @@ static void entry_click_config(void *context) {
 }
 
 static void entry_load(Window *window) {
-  const char *title = entry_crs_mode ? "Station code" : "Search station";
+  const char *title = entry_crs_mode ? "3 Letter CRS Code" : "Find by name";
   entry_title = make_title(window, title);
   text_layer_set_text_alignment(entry_title, GTextAlignmentCenter);
   Layer *root = window_get_root_layer(window);
@@ -1307,6 +1399,8 @@ static void inbox_dropped(AppMessageResult reason, void *context) {
 static void outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
   (void)iter;
   (void)context;
+  outbox_busy = false;
+  if (main_title) text_layer_set_text(main_title, "No response. Try again.");
   APP_LOG(APP_LOG_LEVEL_ERROR, "UK Rail outbox failed: %d", (int)reason);
 }
 
@@ -1315,6 +1409,7 @@ static void app_init(void) {
   app_message_open(4096, 512);
   app_message_register_inbox_received(inbox_received);
   app_message_register_inbox_dropped(inbox_dropped);
+  app_message_register_outbox_sent(outbox_sent_handler);
   app_message_register_outbox_failed(outbox_failed);
   show_main_window();
 }

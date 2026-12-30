@@ -9,22 +9,22 @@ int main(void) {
   char text[64];
 
   format_due(text, sizeof(text), 12, false);
-  assert(strcmp(text, "Due in 12 min") == 0);
+  assert(strcmp(text, "12") == 0);
   format_due(text, sizeof(text), 0, false);
-  assert(strcmp(text, "Due now") == 0);
+  assert(strcmp(text, "0") == 0);
   format_due(text, sizeof(text), -3, false);
-  assert(strcmp(text, "Departed 3 min ago") == 0);
+  assert(strcmp(text, "-3") == 0);
   format_due(text, sizeof(text), -1, true);
-  assert(strcmp(text, "Arrived 1 min ago") == 0);
+  assert(strcmp(text, "-1") == 0);
   format_due(text, sizeof(text), DUE_UNKNOWN, false);
-  assert(strcmp(text, "Time unknown") == 0);
+  assert(strcmp(text, "--") == 0);
 
   format_carriages(text, sizeof(text), 2);
-  assert(strcmp(text, "2 carriages") == 0);
+  assert(strcmp(text, "2") == 0);
   format_carriages(text, sizeof(text), 1);
-  assert(strcmp(text, "1 carriage") == 0);
+  assert(strcmp(text, "1") == 0);
   format_carriages(text, sizeof(text), -1);
-  assert(strcmp(text, "Carriage count unavailable") == 0);
+  assert(strcmp(text, "--") == 0);
 
   DepartureRow row;
   char line[] = "08:34\tAbbey Wood\tOn time\tservice-1\tA";
@@ -65,10 +65,10 @@ int main(void) {
   assert(settings_next_value(SETTINGS_CLOCK, 1) == 0);
   assert(settings_next_value(SETTINGS_LARGE_TEXT, 0) == 1);
 
-  assert(strcmp(departures_empty_subtitle(false, false, false), "Choose a route first") == 0);
-  assert(strcmp(departures_empty_subtitle(true, false, false), "No trains match this route") == 0);
-  assert(strcmp(departures_empty_subtitle(true, false, true), "Loading trains...") == 0);
-  assert(strcmp(departures_empty_subtitle(false, true, false), "Try again later") == 0);
+  assert(strcmp(departures_empty_subtitle(false, false, false), "Set a start station") == 0);
+  assert(strcmp(departures_empty_subtitle(true, false, false), "No trains found") == 0);
+  assert(strcmp(departures_empty_subtitle(true, false, true), "Loading...") == 0);
+  assert(strcmp(departures_empty_subtitle(false, true, false), "Set a start station") == 0);
 
   DepartureRow formatted;
   char row_title[64];

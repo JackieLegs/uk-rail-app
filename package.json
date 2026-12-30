@@ -13,6 +13,8 @@
   },
   "pebble": {
     "displayName": "UK Rail",
+    "shortName": "UK Rail",
+    "longName": "UK Rail",
     "uuid": "7f3a9c21-6b4e-4f8a-9c2d-51e7a0b6d842",
     "sdkVersion": "3",
     "manifestVersion": 1,
@@ -70,7 +72,35 @@
       "FavCrs"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "file": "train_icon.png",
+          "name": "ICON_TRAIN",
+          "type": "png"
+        },
+        {
+          "file": "fira_sans_condensed_24.bin",
+          "name": "FONT_FIRA_CONDENSED_24",
+          "type": "raw",
+          "targetPlatforms": [
+            "basalt",
+            "chalk",
+            "diorite",
+            "emery"
+          ]
+        },
+        {
+          "file": "fira_sans_condensed_30.bin",
+          "name": "FONT_FIRA_CONDENSED_30",
+          "type": "raw",
+          "targetPlatforms": [
+            "basalt",
+            "chalk",
+            "diorite",
+            "emery"
+          ]
+        }
+      ]
     }
   }
 }
