@@ -44,12 +44,15 @@ jobs:
         with:
           name: pbw
           path: build/UKRailPin.pbw
+          if-no-files-found: error
 
   publish:
     needs: build
     runs-on: ubuntu-latest
     permissions:
       id-token: write
+      actions: read
+      contents: read
     env:
       APP_ID: 6dc7f0bacd3e4e388b239c19
       DISPATCH_VERSION: ${{ github.event.inputs.version }}
