@@ -42,13 +42,21 @@ Departures data comes from National Rail Darwin / LDBWS. The default hosted sour
 - Large-text font: Fira Sans Condensed, (c) The Mozilla Foundation, SIL Open Font License 1.1
 - Train icon: Icons8 (icons8.com)
 
-## Screenshots
+## Screenshots — Pebble Time 2 (emery)
 
 1. `screenshots/01-main-menu.png` — Main menu with Pinned, Favourites, Recent, and station selection
 2. `screenshots/02-station-picker.png` — Set Start station picker: GPS, CRS code, or name search
 3. `screenshots/03-crs-code.png` — Three-letter CRS code entry with letter tiles
 4. `screenshots/04-settings.png` — Watch settings: large text, sorting, favourites, clock, departures, colours
 5. `screenshots/05-about.png` — About screen with data source and licence credits
+
+## Screenshots — Pebble 2 (diorite)
+
+1. `screenshots/diorite/01-main-menu.png` — Main menu with Pinned, Favourites, and Recent
+2. `screenshots/diorite/02-station-picker.png` — Set Start station picker: GPS, CRS code, or name search
+3. `screenshots/diorite/03-crs-code.png` — Three-letter CRS code entry with letter tiles
+4. `screenshots/diorite/04-settings.png` — Watch settings: large text, sorting, favourites, clock, departures, colours
+5. `screenshots/diorite/05-about.png` — About screen with data source and licence credits
 
 ## App icons
 
