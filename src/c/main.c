@@ -1012,8 +1012,14 @@ static void entry_draw_tile(GContext *ctx, GRect box, char character, bool activ
   if (!active) graphics_draw_rect(ctx, box);
   graphics_context_set_text_color(ctx, active ? GColorBlack : GColorWhite);
   char text[2] = {character, '\0'};
-  graphics_draw_text(ctx, text, fonts_get_system_font(FONT_KEY_BITHAM_42_BOLD),
-    box, GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+  GFont font = fonts_get_system_font(FONT_KEY_BITHAM_30_BLACK);
+  GSize size = graphics_text_layout_get_content_size(text, font, box,
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
+  int height = size.h < box.size.h ? size.h : box.size.h;
+  int top = box.origin.y + (box.size.h - height) / 2;
+  graphics_draw_text(ctx, text, font,
+    GRect(box.origin.x, top, box.size.w, height),
+    GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
 static void entry_draw_hints(GContext *ctx, GRect bounds, const char *hint) {
@@ -1028,7 +1034,7 @@ static void entry_canvas_update(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, GColorBlack);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   if (entry_crs_mode) {
-    const int tile = 36;
+    const int tile = 40;
     const int gap = 6;
     const int total = 3 * tile + 2 * gap;
     const int x = (bounds.size.w - total) / 2;
