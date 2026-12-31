@@ -317,8 +317,9 @@ static int time_bar_count;
 static void update_time_bars(void) {
   time_t now = time(NULL);
   struct tm *local = localtime(&now);
+  if (!local) local = gmtime(&now);
   if (!local) return;
-  char text[16];
+  static char text[16];
   if (settings.clock12) {
     int hour = local->tm_hour % 12;
     if (hour == 0) hour = 12;
@@ -329,6 +330,7 @@ static void update_time_bars(void) {
   }
   for (int i = 0; i < time_bar_count; i++) {
     text_layer_set_text(time_bars[i].layer, text);
+    layer_mark_dirty(text_layer_get_layer(time_bars[i].layer));
   }
 }
 
