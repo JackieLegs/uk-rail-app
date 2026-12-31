@@ -6,7 +6,7 @@
 - **Version:** 1.0.0
 - **UUID:** 7f3a9c21-6b4e-4f8a-9c2d-51e7a0b6d842
 - **Category:** Tools & Utilities
-- **Platforms:** basalt (Pebble Time), chalk (Pebble Time Round), diorite (Pebble 2), emery (Pebble Time 2)
+- **Platforms:** emery (Pebble Time 2)
 - **Source / support:** https://github.com/JackieLegs/uk-rail-app
 
 ## Short description
@@ -50,14 +50,6 @@ Departures data comes from National Rail Darwin / LDBWS. The default hosted sour
 4. `screenshots/04-settings.png` — Watch settings: large text, sorting, favourites, clock, departures, colours
 5. `screenshots/05-about.png` — About screen with data source and licence credits
 
-## Screenshots — Pebble 2 (diorite)
-
-1. `screenshots/diorite/01-main-menu.png` — Main menu with Pinned, Favourites, and Recent
-2. `screenshots/diorite/02-station-picker.png` — Set Start station picker: GPS, CRS code, or name search
-3. `screenshots/diorite/03-crs-code.png` — Three-letter CRS code entry with letter tiles
-4. `screenshots/diorite/04-settings.png` — Watch settings: large text, sorting, favourites, clock, departures, colours
-5. `screenshots/diorite/05-about.png` — About screen with data source and licence credits
-
 ## App icons
 
 - `icons/icon-48.png` — 48×48 small watch app locker icon
@@ -67,6 +59,7 @@ Both icons are transparent PNGs with a white train-front glyph and a black outli
 
 ## Publish notes
 
+- The PBW targets `emery` (Pebble Time 2) only.
 - The app uses the existing `configurable` capability and no special watch permissions.
 - The default data source uses a hosted proxy; do not commit personal API keys.
 - The `pebble-clay` dependency does not support `flint` or `gabbro`, so those targets are not declared.

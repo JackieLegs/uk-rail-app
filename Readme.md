@@ -1,6 +1,6 @@
 # UK Rail
 
-UK Rail is a Pebble watchapp for UK train journeys. It shows direct departures for a saved route and lets you pin a service to see departure and arrival countdowns on a Pebble Time 2 (`emery`) and the other Pebble SDK 3 platforms enabled in `package.json`.
+UK Rail is a Pebble watchapp for UK train journeys. It shows direct departures for a saved route and lets you pin a service to see departure and arrival countdowns on the Pebble Time 2 (`emery`).
 
 ## Features
 
@@ -40,7 +40,7 @@ npm install
 pebble build
 ```
 
-The packaged app is written to `build/UKRailPin.pbw`. The manifest includes the `basalt`, `chalk`, `diorite`, and `emery` targets; `emery` is the Pebble Time 2.
+The packaged app is written to `build/UKRailPin.pbw`. The manifest targets `emery`, the Pebble Time 2.
 
 ## Configure and use
 
