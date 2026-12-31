@@ -744,7 +744,7 @@ static void select_station_code(int target, const char *code, const char *name) 
 }
 
 static void parse_choice_rows(const char *text) {
-  char buffer[MAX_CHOICE_ROWS_TEXT + 1];
+  static char buffer[MAX_CHOICE_ROWS_TEXT + 1];
   copy_text(buffer, sizeof(buffer), text);
   choice_count = 0;
   char *line = strtok(buffer, "\n");
@@ -1360,7 +1360,7 @@ void show_pinned_window(void) {
 }
 
 static void parse_calling_points(const char *text) {
-  char buffer[MAX_ROWS_TEXT + 1];
+  static char buffer[MAX_ROWS_TEXT + 1];
   copy_text(buffer, sizeof(buffer), text);
   calling_point_count = 0;
   char *line = strtok(buffer, "\n");
@@ -1373,7 +1373,7 @@ static void parse_calling_points(const char *text) {
 }
 
 static void parse_departure_rows(const char *text) {
-  char buffer[MAX_ROWS_TEXT + 1];
+  static char buffer[MAX_ROWS_TEXT + 1];
   copy_text(buffer, sizeof(buffer), text);
   departure_count = 0;
   char *line = strtok(buffer, "\n");
