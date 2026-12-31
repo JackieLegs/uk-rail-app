@@ -105,6 +105,7 @@ static TextLayer *entry_title;
 static Layer *entry_canvas;
 static Window *about_window;
 static TextLayer *about_text;
+static ScrollLayer *about_scroll;
 static char entry_text[24];
 static int entry_length;
 static int entry_char_index;
@@ -975,22 +976,32 @@ static void about_load(Window *window) {
   add_time_bar(window);
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  about_text = text_layer_create(GRect(8, 24, bounds.size.w - 16, bounds.size.h - 32));
-  if (!about_text) return;
+  GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  int width = bounds.size.w - 16;
+  GSize size = graphics_text_layout_get_content_size(ABOUT_TEXT, font,
+    GRect(0, 0, width, 2000), GTextOverflowModeWordWrap, GTextAlignmentLeft);
+  int content_height = size.h > 0 ? size.h : 400;
+  about_scroll = scroll_layer_create(GRect(0, 18, bounds.size.w, bounds.size.h - 18));
+  about_text = text_layer_create(GRect(8, 8, width, content_height));
   text_layer_set_background_color(about_text, GColorBlack);
   text_layer_set_text_color(about_text, GColorWhite);
-  text_layer_set_font(about_text, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+  text_layer_set_font(about_text, font);
   text_layer_set_overflow_mode(about_text, GTextOverflowModeWordWrap);
   text_layer_set_text_alignment(about_text, GTextAlignmentLeft);
   text_layer_set_text(about_text, ABOUT_TEXT);
-  layer_add_child(root, text_layer_get_layer(about_text));
+  scroll_layer_set_content_size(about_scroll, GSize(bounds.size.w, content_height + 16));
+  scroll_layer_add_child(about_scroll, text_layer_get_layer(about_text));
+  scroll_layer_set_click_config_onto_window(about_scroll, window);
+  layer_add_child(root, scroll_layer_get_layer(about_scroll));
 }
 
 static void about_unload(Window *window) {
   (void)window;
   remove_time_bar(window);
   if (about_text) text_layer_destroy(about_text);
+  if (about_scroll) scroll_layer_destroy(about_scroll);
   about_text = NULL;
+  about_scroll = NULL;
   about_window = NULL;
 }
 
