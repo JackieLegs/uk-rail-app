@@ -50,6 +50,13 @@ Departures data comes from National Rail Darwin / LDBWS. The default hosted sour
 4. `screenshots/04-settings.png` — Watch settings: large text, sorting, favourites, clock, departures, colours
 5. `screenshots/05-about.png` — About screen with data source and licence credits
 
+## App icons
+
+- `icons/icon-48.png` — 48×48 small watch app locker icon
+- `icons/icon-144.png` — 144×144 large watch app locker icon
+
+Both icons are transparent PNGs with a white train-front glyph and a black outline for contrast on light backgrounds.
+
 ## Publish notes
 
 - The app uses the existing `configurable` capability and no special watch permissions.
